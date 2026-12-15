@@ -36,6 +36,33 @@ func _ready() -> void:
 	theme.set_color("font_color", "Button", TEXT)
 	theme.set_color("font_color", "Label", TEXT)
 	theme.set_color("font_color", "LineEdit", TEXT)
+	var track := StyleBoxFlat.new()
+	track.bg_color = CARD
+	track.set_corner_radius_all(6)
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
+	var fill := track.duplicate()
+	fill.bg_color = ACCENT2
+	theme.set_stylebox("slider", "HSlider", track)
+	theme.set_stylebox("grabber_area", "HSlider", fill)
+	theme.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	theme.set_icon("grabber", "HSlider", _dot(GOLD))
+	theme.set_icon("grabber_highlight", "HSlider", _dot(GOLD.lightened(0.3)))
+	theme.set_icon("grabber_disabled", "HSlider", _dot(MUTED))
+	theme.set_stylebox("scroll", "VScrollBar", StyleBoxEmpty.new())
+	theme.set_stylebox("grabber", "VScrollBar", box(Color(MUTED, 0.0), 4))
+	theme.set_stylebox("grabber_highlight", "VScrollBar", box(Color(MUTED, 0.0), 4))
+	theme.set_stylebox("grabber_pressed", "VScrollBar", box(Color(MUTED, 0.0), 4))
+
+func _dot(c: Color) -> Texture2D:
+	var d := 40
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var r := d / 2.0
+	for y in d:
+		for x in d:
+			if Vector2(x + 0.5 - r, y + 0.5 - r).length() <= r - 1.0:
+				img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 func icon(n: String) -> Texture2D:
 	return load("res://icons/%s.svg" % n)
@@ -67,16 +94,16 @@ func box(c: Color, radius := 22) -> StyleBoxFlat:
 func button(text: String, cb: Callable, color := CARD, icon_name := "") -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(88 if text == "" else 100, 76)
+	b.custom_minimum_size = Vector2(88 if text == "" else (170 if icon_name != "" else 100), 76)
 	b.add_theme_stylebox_override("normal", box(color))
 	b.add_theme_stylebox_override("hover", box(color.lightened(0.08)))
 	b.add_theme_stylebox_override("pressed", box(color.darkened(0.25)))
 	if icon_name != "":
 		b.icon = icon(icon_name)
 		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if text == "" else HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_constant_override("icon_max_width", 36)
-		b.add_theme_constant_override("h_separation", 10)
+		b.add_theme_constant_override("h_separation", 12)
 	b.pressed.connect(cb)
 	return b
 
@@ -95,6 +122,7 @@ func label(text: String, size := 26, color := TEXT) -> Label:
 func strip(items: Array) -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.custom_minimum_size.y = 90
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -107,6 +135,7 @@ func strip(items: Array) -> ScrollContainer:
 func swatches(cb: Callable) -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.custom_minimum_size.y = 70
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -214,12 +243,13 @@ class Loader extends Control:
 	var cancelled := false
 
 	func _ready() -> void:
-		set_anchors_preset(Control.PRESET_FULL_RECT)
+		position = Vector2.ZERO
+		size = get_viewport_rect().size
 		z_index = 100
 		var cancel := UI.button("إلغاء", func(): cancelled = true)
 		add_child(cancel)
 		var vp := get_viewport_rect().size
-		cancel.position = Vector2(vp.x / 2 - 100, vp.y * 0.75)
+		cancel.position = Vector2(vp.x / 2 - 100, vp.y * 0.72)
 		cancel.size = Vector2(200, 76)
 
 	func set_progress(p: float, text := "") -> void:
