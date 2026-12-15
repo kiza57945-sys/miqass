@@ -59,6 +59,8 @@ jobs:
 
       - name: Export APK
         run: |
+          mkdir -p build
+          godot --headless --import || true
           godot --headless --import || true
           godot --headless --export-debug "Android" build/miqass.apk
           ls -la build
