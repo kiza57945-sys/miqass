@@ -1,0 +1,262 @@
+package com.miqass.media
+
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.media.*
+import android.net.Uri
+import android.provider.MediaStore
+import org.godotengine.godot.Godot
+import org.godotengine.godot.plugin.GodotPlugin
+import org.godotengine.godot.plugin.UsedByGodot
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+
+class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
+    override fun getPluginName() = "MiqassMedia"
+
+    private val ctx get() = activity!!.applicationContext
+    private var retriever: MediaMetadataRetriever? = null
+    private var retrieverPath = ""
+
+    private var codec: MediaCodec? = null
+    private var videoFile = ""
+    private var outFile = ""
+    private var muxer: MediaMuxer? = null
+    private var track = -1
+    private var width = 0
+    private var height = 0
+    private var fps = 30
+    private var frameIndex = 0
+    private var written = 0
+
+    private fun open(path: String): MediaMetadataRetriever {
+        if (path != retrieverPath) {
+            retriever?.release()
+            retrieverPath = ""
+            val r = MediaMetadataRetriever()
+            if (path.startsWith("content://")) r.setDataSource(ctx, Uri.parse(path)) else r.setDataSource(path)
+            retriever = r
+            retrieverPath = path
+        }
+        return retriever!!
+    }
+
+    @UsedByGodot
+    fun probe(path: String): String = try {
+        val d = open(path).extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+        JSONObject().put("duration", d?.toLong() ?: 0L).toString()
+    } catch (e: Exception) { "{}" }
+
+    @UsedByGodot
+    fun frame(path: String, ms: Int, maxSide: Int, out: String): Boolean = try {
+        val bmp = open(path).getScaledFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, maxSide, maxSide)
+        if (bmp == null) false else {
+            File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            bmp.recycle()
+            true
+        }
+    } catch (e: Exception) { false }
+
+    @UsedByGodot
+    fun encodeBegin(out: String, w: Int, h: Int, rate: Int): Boolean = try {
+        width = w; height = h; fps = rate; frameIndex = 0; written = 0; track = -1
+        outFile = out
+        videoFile = "$out.video.mp4"
+        val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
+        f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+        f.setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
+        f.setInteger(MediaFormat.KEY_FRAME_RATE, rate)
+        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        c.start()
+        codec = c
+        muxer = MediaMuxer(videoFile, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        true
+    } catch (e: Exception) { release(); false }
+
+    @UsedByGodot
+    fun encodeFrame(rgba: ByteArray): Boolean = try {
+        val c = codec!!
+        var index = -1
+        var tries = 0
+        while (index < 0) {
+            index = c.dequeueInputBuffer(10_000)
+            if (index < 0) { drain(false); check(++tries < 500) }
+        }
+        val capacity = c.getInputBuffer(index)!!.capacity()
+        fill(c.getInputImage(index)!!, rgba)
+        c.queueInputBuffer(index, 0, minOf(capacity, width * height * 3 / 2), frameIndex * 1_000_000L / fps, 0)
+        frameIndex++
+        drain(false)
+        true
+    } catch (e: Exception) { false }
+
+    /** RGBA -> YUV420 (BT.601) */
+    private fun fill(img: Image, rgba: ByteArray) {
+        val (yp, up, vp) = img.planes
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = (y * width + x) * 4
+            val r = rgba[i].toInt() and 255
+            val g = rgba[i + 1].toInt() and 255
+            val b = rgba[i + 2].toInt() and 255
+            yp.buffer.put(y * yp.rowStride + x * yp.pixelStride, (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte())
+            if (x % 2 == 0 && y % 2 == 0) {
+                up.buffer.put(y / 2 * up.rowStride + x / 2 * up.pixelStride, (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte())
+                vp.buffer.put(y / 2 * vp.rowStride + x / 2 * vp.pixelStride, (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte())
+            }
+        }
+    }
+
+    private fun drain(end: Boolean) {
+        val c = codec!!
+        val m = muxer!!
+        val info = MediaCodec.BufferInfo()
+        var idle = 0
+        while (true) {
+            val i = c.dequeueOutputBuffer(info, if (end) 10_000 else 0)
+            if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                track = m.addTrack(c.outputFormat)
+                m.start()
+            } else if (i >= 0) {
+                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    m.writeSampleData(track, c.getOutputBuffer(i)!!, info)
+                    written++
+                }
+                c.releaseOutputBuffer(i, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+            } else if (!end || ++idle > 500) return
+        }
+    }
+
+    private fun release() {
+        try { codec?.release() } catch (_: Exception) {}
+        try { muxer?.release() } catch (_: Exception) {}
+        codec = null; muxer = null
+    }
+
+    @UsedByGodot
+    fun encodeEnd(segmentsJson: String, music: String): Boolean {
+        try {
+            val c = codec ?: return false
+            val i = c.dequeueInputBuffer(1_000_000)
+            if (i >= 0) c.queueInputBuffer(i, 0, 0, frameIndex * 1_000_000L / fps, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            drain(true)
+            if (written == 0) return false
+            muxer!!.stop()
+            release()
+            try {
+                mux(JSONArray(segmentsJson), music)
+            } catch (e: Exception) {
+                // صوت غير متوافق: نحتفظ بالفيديو صامتاً
+                File(videoFile).copyTo(File(outFile), overwrite = true)
+            }
+            return true
+        } catch (e: Exception) {
+            return false
+        } finally {
+            release()
+            File(videoFile).delete()
+        }
+    }
+
+    private class Part(val path: String, val from: Long, val to: Long, val at: Long)
+
+    private fun extractor(path: String, prefix: String): Pair<MediaExtractor, MediaFormat>? {
+        val e = MediaExtractor()
+        if (path.startsWith("content://")) e.setDataSource(ctx, Uri.parse(path), null) else e.setDataSource(path)
+        for (i in 0 until e.trackCount) {
+            val f = e.getTrackFormat(i)
+            if (f.getString(MediaFormat.KEY_MIME)!!.startsWith(prefix)) {
+                e.selectTrack(i)
+                return e to f
+            }
+        }
+        e.release()
+        return null
+    }
+
+    /** يدمج الفيديو مع صوت AAC (الموسيقى إن وجدت، وإلا صوت المقاطع) دون إعادة ترميز */
+    private fun mux(segments: JSONArray, music: String) {
+        val total = frameIndex * 1_000_000L / fps
+        val parts = mutableListOf<Part>()
+        if (music.isNotEmpty()) parts.add(Part(music, 0, total, 0))
+        else {
+            var at = 0L
+            for (i in 0 until segments.length()) {
+                val s = segments.getJSONObject(i)
+                val from = (s.getDouble("in") * 1e6).toLong()
+                val to = (s.getDouble("out") * 1e6).toLong()
+                if (s.getDouble("speed") == 1.0) parts.add(Part(s.getString("path"), from, to, at))
+                at += ((to - from) / s.getDouble("speed")).toLong()
+            }
+        }
+        var audio: MediaFormat? = null
+        for (p in parts) {
+            val found = extractor(p.path, "audio/mp4a") ?: continue
+            audio = found.second
+            found.first.release()
+            break
+        }
+        val video = extractor(videoFile, "video/")!!
+        val m = MediaMuxer(outFile, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            val vt = m.addTrack(video.second)
+            val at = audio?.let { m.addTrack(it) } ?: -1
+            m.start()
+            val buf = ByteBuffer.allocate(4 * 1024 * 1024)
+            copy(video.first, m, vt, buf, 0, Long.MAX_VALUE, 0)
+            if (at >= 0) {
+                var last = -1L
+                for (p in parts) {
+                    val (e, f) = extractor(p.path, "audio/mp4a") ?: continue
+                    val same = listOf(MediaFormat.KEY_SAMPLE_RATE, MediaFormat.KEY_CHANNEL_COUNT)
+                        .all { f.getInteger(it) == audio!!.getInteger(it) }
+                    if (same) last = copy(e, m, at, buf, p.from, p.to, p.at, last)
+                    e.release()
+                }
+            }
+            m.stop()
+        } finally {
+            video.first.release()
+            m.release()
+        }
+    }
+
+    private fun copy(e: MediaExtractor, m: MediaMuxer, track: Int, buf: ByteBuffer,
+                     from: Long, to: Long, offset: Long, previous: Long = -1): Long {
+        var last = previous
+        val info = MediaCodec.BufferInfo()
+        e.seekTo(from, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        while (true) {
+            val n = e.readSampleData(buf, 0)
+            val time = e.sampleTime
+            if (n < 0 || time >= to) break
+            val pts = time - from + offset
+            if (time >= from && pts > last) {
+                val key = e.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                info.set(0, n, pts, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                m.writeSampleData(track, buf, info)
+                last = pts
+            }
+            e.advance()
+        }
+        return last
+    }
+
+    @UsedByGodot
+    fun saveToGallery(path: String, video: Boolean): Boolean = try {
+        val file = File(path)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (video) "video/mp4" else "image/png")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/Miqass" else "Pictures/Miqass")
+        }
+        val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = ctx.contentResolver.insert(base, values)!!
+        ctx.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+        true
+    } catch (e: Exception) { false }
+}

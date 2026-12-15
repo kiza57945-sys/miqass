@@ -1,0 +1,238 @@
+extends Control
+## لوحة المعاينة: SubViewport بدقة التصدير، نفسها تُصوَّر عند الحفظ
+
+const Overlay := preload("res://scripts/overlay.gd")
+signal selected(item)
+
+const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "نيون", "اهتزاز", "نبض", "فيلم قديم"]
+
+var vp := SubViewport.new()
+var back := ColorRect.new()
+var media := TextureRect.new()
+var mat := ShaderMaterial.new()
+var view := TextureRect.new()
+var items: Array = []
+var current: Node2D
+var time := 0.0
+var zoom := 1.0
+var brush := false
+var brush_cb := Callable()
+var _drag := false
+
+func _init() -> void:
+	vp.size = Vector2i(720, 1280)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	back.color = Color.BLACK
+	mat.shader = load("res://shaders/media.gdshader")
+	media.material = mat
+	media.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	media.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	vp.add_child(back)
+	vp.add_child(media)
+	add_child(vp)
+	view.texture = vp.get_texture()
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	view.gui_input.connect(_input_view)
+	add_child(view)
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	set_canvas(Vector2i(720, 1280))
+
+func set_canvas(s: Vector2i) -> void:
+	vp.size = s
+	back.size = s
+	media.size = s
+	media.pivot_offset = Vector2(s) / 2
+
+func set_param(n: String, v) -> void:
+	mat.set_shader_parameter(n, v)
+
+func _spawn(it: Node2D) -> Node2D:
+	it.base_pos = Vector2(vp.size) / 2
+	it.start = time
+	vp.add_child(it)
+	items.append(it)
+	select(it)
+	it.apply_time(time)
+	return it
+
+func add_item(text: String) -> Node2D:
+	var it: Node2D = Overlay.new()
+	it.text = text
+	return _spawn(it)
+
+func add_icon(icon_name: String) -> Node2D:
+	var it: Node2D = Overlay.new()
+	it.icon_name = icon_name
+	return _spawn(it)
+
+func select(it: Node2D) -> void:
+	current = it
+	for o in items:
+		o.selected = o == it
+		o.queue_redraw()
+	selected.emit(it)
+
+func remove_current() -> void:
+	if current:
+		items.erase(current)
+		current.queue_free()
+		current = null
+
+func set_time(t: float) -> void:
+	time = t
+	mat.set_shader_parameter("t", t)
+	media.scale = Vector2.ONE * zoom
+	for it in items:
+		it.apply_time(t)
+
+## تحويل لمسة الشاشة إلى إحداثيات اللوحة
+func to_canvas(p: Vector2) -> Vector2:
+	var s := Vector2(vp.size)
+	var k := minf(view.size.x / s.x, view.size.y / s.y)
+	return (p - (view.size - s * k) / 2) / k
+
+func _input_view(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		_drag = e.pressed
+		if e.pressed and not brush:
+			var p := to_canvas(e.position)
+			for i in range(items.size() - 1, -1, -1):
+				var it: Node2D = items[i]
+				if it.visible and Rect2(it.position - it.half_size(), it.half_size() * 2).has_point(p):
+					select(it)
+					break
+		elif e.pressed and brush:
+			brush_cb.call(to_canvas(e.position))
+	elif e is InputEventMouseMotion and _drag:
+		if brush:
+			brush_cb.call(to_canvas(e.position))
+		elif current:
+			current.base_pos = to_canvas(e.position)
+			current.apply_time(time)
+
+func snapshot() -> Image:
+	for o in items:
+		o.selected = false
+		o.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	if current:
+		current.selected = true
+		current.queue_redraw()
+	return img
+
+func _anim_strip() -> ScrollContainer:
+	var anims := []
+	for i in Overlay.ANIMS.size():
+		anims.append([Overlay.ANIMS[i], _change.bind("anim", i)])
+	return UI.strip(anims)
+
+func _timing_items(video: bool) -> Array:
+	var list := [["حذف", remove_current, "trash"]]
+	if video:
+		list += [["يبدأ هنا", _mark_start, "timer"], ["ينتهي هنا", _mark_end, "timer"]]
+	return list
+
+func _size_sliders(box: VBoxContainer) -> void:
+	box.add_child(UI.slider("الحجم", 0.3, 4.0, 1.0, func(v): _change("base_scale", v)))
+	box.add_child(UI.slider("التدوير", -PI, PI, 0.0, func(v): _change("base_rot", v)))
+
+## أدوات النص المشتركة بين المحررين
+func text_tools(video := false) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	var edit := LineEdit.new()
+	edit.placeholder_text = "اكتب النص هنا"
+	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	edit.custom_minimum_size.y = 70
+	edit.text_changed.connect(func(s): _change("text", s))
+	box.add_child(edit)
+	selected.connect(func(it): edit.text = it.text)
+	box.add_child(UI.strip([["نص جديد", func(): add_item("اكتب هنا"), "plus"]] + _timing_items(video)))
+	var styles := []
+	for i in Overlay.STYLES.size():
+		styles.append([Overlay.STYLES[i][0], _change.bind("style", i)])
+	box.add_child(UI.strip(styles))
+	box.add_child(UI.swatches(func(c): _set_color(c)))
+	box.add_child(_anim_strip())
+	_size_sliders(box)
+	return box
+
+## ملصقات الأيقونات
+func sticker_tools(video := false) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	var list := []
+	for n in UI.STICKERS:
+		list.append(["", add_icon.bind(n), n])
+	box.add_child(UI.strip(list))
+	box.add_child(UI.strip(_timing_items(video)))
+	box.add_child(UI.swatches(func(c): _set_color(c)))
+	box.add_child(_anim_strip())
+	_size_sliders(box)
+	return box
+
+## ضبابية وشريط سينمائي وحبيبات
+func look_tools() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_child(UI.slider("ضبابية", 0.0, 3.0, 0.0, func(v): set_param("blur", v)))
+	box.add_child(UI.slider("شريط سينمائي", 0.0, 0.2, 0.0, func(v): set_param("bars", v)))
+	box.add_child(UI.slider("حبيبات", 0.0, 0.4, 0.0, func(v): set_param("grain", v)))
+	return box
+
+func _set_color(c: Color) -> void:
+	if current:
+		current.custom = true
+		current.color = c
+		current.refresh()
+
+func _change(prop: String, value) -> void:
+	if current:
+		current.set(prop, value)
+		current.refresh()
+		current.apply_time(time)
+
+func _preset(values: Array, sliders: Array) -> void:
+	for i in sliders.size():
+		sliders[i].value = values[i]
+
+func _mark_start() -> void:
+	if current:
+		current.start = time
+		current.length = 9999.0
+		current.apply_time(time)
+
+func _mark_end() -> void:
+	if current and time > current.start:
+		current.length = time - current.start
+
+## ضبط الألوان والفلاتر
+func adjust_tools() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	var presets := {
+		"أصلي": [0.0, 1.0, 1.0, 0.0, 0.0],
+		"سينما": [-0.03, 1.2, 0.85, 0.35, 0.6],
+		"حيوي": [0.03, 1.12, 1.5, 0.1, 0.0],
+		"أبيض وأسود": [0.0, 1.25, 0.0, 0.0, 0.3],
+		"دافئ": [0.02, 1.0, 1.1, 0.8, 0.0],
+		"بارد": [0.0, 1.05, 0.95, -0.8, 0.0],
+		"قديم": [0.05, 0.85, 0.5, 0.6, 0.7],
+	}
+	var names := ["brightness", "contrast", "saturation", "warmth", "vignette"]
+	var sliders: Array = []
+	var list := []
+	for p in presets:
+		list.append([p, _preset.bind(presets[p], sliders)])
+	box.add_child(UI.strip(list))
+	var titles := ["السطوع", "التباين", "التشبع", "الدفء", "التعتيم"]
+	var ranges := [[-0.5, 0.5], [0.5, 1.8], [0.0, 2.0], [-1.0, 1.0], [0.0, 1.0]]
+	for i in 5:
+		var def: float = presets["أصلي"][i]
+		var key: String = names[i]
+		var row := UI.slider(titles[i], ranges[i][0], ranges[i][1], def, func(v): set_param(key, v))
+		var s: HSlider = row.get_child(1)
+		sliders.append(s)
+		box.add_child(row)
+	return box
