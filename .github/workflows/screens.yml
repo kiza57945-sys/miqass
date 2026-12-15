@@ -1,0 +1,35 @@
+name: Screenshots
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Display libs
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglu1-mesa
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.6.0
+          use-dotnet: false
+          include-templates: false
+      - name: Run and capture
+        run: |
+          mkdir -p shots
+          godot --headless --import || true
+          godot --headless --import || true
+          export SHOTS_DIR=$PWD/shots
+          xvfb-run -a -s "-screen 0 1280x1400x24" godot --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 720x1280 --path . res://tools/shot.tscn 2>&1 | tail -80
+          ls -la shots
+      - name: Publish shots to branch
+        run: |
+          cd shots
+          git init -q -b screens
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screenshots"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screens
