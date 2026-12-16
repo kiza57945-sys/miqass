@@ -27,6 +27,8 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_top = 36
+	v.offset_left = 12
+	v.offset_right = -12
 	v.add_theme_constant_override("separation", 6)
 	add_child(v)
 	var top := HBoxContainer.new()

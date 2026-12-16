@@ -240,13 +240,13 @@ func tabbar(items: Array) -> HBoxContainer:
 			b.add_theme_color_override(k, GOLD)
 		b.pressed.connect(it[2])
 		row.add_child(b)
-		if i == 0:
-			b.set_pressed_no_signal(true)
+	if items.size() > 0:
+		row.get_child(0).button_pressed = true
 	return row
 
 func select_tab(bar: HBoxContainer, index: int) -> void:
 	if index >= 0 and index < bar.get_child_count():
-		bar.get_child(index).set_pressed_no_signal(true)
+		bar.get_child(index).button_pressed = true
 
 ## خلفية اللوحة السفلية
 func sheet() -> StyleBoxFlat:

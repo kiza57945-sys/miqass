@@ -36,6 +36,8 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_top = 34
+	v.offset_left = 12
+	v.offset_right = -12
 	v.add_theme_constant_override("separation", 6)
 	add_child(v)
 
@@ -48,6 +50,7 @@ func _ready() -> void:
 	v.add_child(top)
 
 	v.add_child(stage)
+	stage.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	badge = UI.label("HD 9:16", 20, UI.GOLD)
 	badge.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0.6), 12, UI.GOLD, 1))
 	badge.anchor_left = 1.0
@@ -61,6 +64,7 @@ func _ready() -> void:
 	var bar := HBoxContainer.new()
 	bar.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0), 0))
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(info)
 	play_btn = UI.icon_button("play", _toggle_play, UI.ACCENT)

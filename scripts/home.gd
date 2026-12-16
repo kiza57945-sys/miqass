@@ -11,7 +11,7 @@ func _ready() -> void:
 	v.offset_right = -36
 	v.offset_top = 64
 	v.offset_bottom = -30
-	v.add_theme_constant_override("separation", 22)
+	v.add_theme_constant_override("separation", 30)
 	add_child(v)
 
 	var head := HBoxContainer.new()
@@ -51,7 +51,7 @@ func _ready() -> void:
 		["crop", "قص وتدوير", "photo", "crop"], ["palette", "فلاتر", "video", "filters"],
 	]
 	for it in tools:
-		grid.add_child(UI.tile(it[0], it[1], _pick.bind(it[2], it[3]), 140))
+		grid.add_child(UI.tile(it[0], it[1], _pick.bind(it[2], it[3]), 170))
 	v.add_child(grid)
 
 	for c in [v.get_child(1), cards, grid]:
@@ -69,7 +69,7 @@ func _hero() -> Control:
 	st.shadow_size = 30
 	st.set_content_margin_all(26)
 	p.add_theme_stylebox_override("panel", st)
-	p.custom_minimum_size.y = 290
+	p.custom_minimum_size.y = 340
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	var col := VBoxContainer.new()
@@ -113,7 +113,7 @@ func _hero() -> Control:
 
 func _card(title: String, sub: String, icon_name: String, gold: bool, kind: String, tab: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size.y = 200
+	b.custom_minimum_size.y = 240
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := UI.GOLD if gold else Color(UI.TEXT, 0.5)
 	for state in ["normal", "hover", "pressed", "focus"]:

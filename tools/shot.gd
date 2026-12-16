@@ -24,8 +24,12 @@ func _ready() -> void:
 	await _save("2_home")
 
 	main.open_editor("video", "fake.mp4", "fx")
-	await _wait(3.5)
 	var ed: Control = main.screen
+	for i in 300:
+		if not ed.clips.is_empty():
+			break
+		await _wait(0.1)
+	await _wait(0.5)
 	ed._seek(4.0)
 	await _wait(0.6)
 	await _save("3_video_fx")

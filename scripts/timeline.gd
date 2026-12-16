@@ -63,7 +63,7 @@ func total_length() -> float:
 	return s
 
 func refresh() -> void:
-	_pad = maxf(get_viewport_rect().size.x / 2.0, 200.0)
+	_pad = maxf((size.x if size.x > 100.0 else get_viewport_rect().size.x) / 2.0, 150.0)
 	var total := total_length()
 	track.custom_minimum_size = Vector2(_pad * 2.0 + total * PPS + 130.0, RULER + CLIP_H)
 	plus.position = Vector2(_pad + total * PPS + 18.0, RULER)
