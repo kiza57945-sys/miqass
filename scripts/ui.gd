@@ -335,6 +335,12 @@ class Loader extends Control:
 	func _center(txt: String, y: float, fs: int, col: Color) -> void:
 		draw_string(UI.font, Vector2(0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 
+## شاشة البداية: الشعار والاسم في الوسط على خلفية سادة
+func draw_splash(ci: CanvasItem, size: Vector2) -> void:
+	var c := size / 2.0
+	ci.draw_texture_rect(logo, Rect2(c - Vector2(80, 80), Vector2(160, 160)), false)
+	ci.draw_string(fonts["deco_cinzel"], Vector2(0, c.y + 140), "Miqass", HORIZONTAL_ALIGNMENT_CENTER, size.x, 48, TEXT)
+
 ## أيقونة التطبيق وتحتها خط تقدم رفيع
 func draw_logo(ci: CanvasItem, c: Vector2, progress: float) -> void:
 	ci.draw_texture_rect(logo, Rect2(c - Vector2(80, 80), Vector2(160, 160)), false)

@@ -108,7 +108,9 @@ func _ready() -> void:
 		["scissors", "قص", _split],
 		["copy", "تكرار", _duplicate],
 		["trash", "حذف", _delete],
-		["layers", "تقديم", _move_left],
+		["arrow-right", "تقديم", _move_left],
+		["arrow-left", "تأخير", _move_right],
+		["mirror-rectangular", "عكس", _mirror],
 		["audio-lines", "موسيقى", func(): Media.pick("audio", _set_music)],
 		["plus", "فيديو", func(): Media.pick("video", _import)],
 		["ratio", "المقاس", _tab.bind("ratio")]]))
@@ -226,6 +228,10 @@ func _make_tab(tab: String) -> Control:
 			for r in [["9:16", Vector2i(720, 1280)], ["1:1", Vector2i(720, 720)], ["16:9", Vector2i(1280, 720)]]:
 				list.append([r[0], _ratio.bind(r[1])])
 			box.add_child(UI.strip(list))
+			var blur_bg := CheckButton.new()
+			blur_bg.text = "خلفية مموهة"
+			blur_bg.toggled.connect(func(on): stage.fill.visible = on)
+			box.add_child(blur_bg)
 	return box
 
 func _apply_filter(vals: Array) -> void:
@@ -301,7 +307,7 @@ func _import(path: String) -> void:
 	busy = false
 	if ok:
 		_snap()
-		clips.append({"path": path, "in": 0.0, "out": dur, "speed": 1.0, "frames": frames, "fx": 0, "trans": 0})
+		clips.append({"path": path, "in": 0.0, "out": dur, "speed": 1.0, "frames": frames, "fx": 0, "trans": 0, "flip": false})
 		if clips.size() == 1:
 			_fit_canvas(frames[0])
 		_rebuild()
@@ -349,6 +355,7 @@ func _rebuild() -> void:
 func _apply_clip(i: int, local: float) -> void:
 	var c: Dictionary = clips[i]
 	stage.set_param("fx", c["fx"])
+	stage.media.flip_h = c["flip"]
 	var k := clampf(local / 0.5, 0.0, 1.0)
 	stage.zoom = 1.0
 	var tint := 1.0
@@ -364,6 +371,7 @@ func _show_texture(file: String) -> void:
 		var image := Image.load_from_file(file)
 		if image:
 			stage.media.texture = ImageTexture.create_from_image(image)
+			stage.set_fill(image)
 			for t in _thumbs:
 				t.texture = stage.media.texture
 
@@ -378,6 +386,7 @@ func _seek(t: float, from_user := false) -> void:
 	var at := _locate(t)
 	if at[0] < 0:
 		stage.media.texture = null
+		stage.fill.texture = null
 		return
 	var c: Dictionary = clips[at[0]]
 	_apply_clip(at[0], at[1])
@@ -435,6 +444,19 @@ func _move_left() -> void:
 		var c = clips.pop_at(i)
 		clips.insert(i - 1, c)
 		_rebuild()
+
+func _move_right() -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0 and i < clips.size() - 1:
+		_snap()
+		var c = clips.pop_at(i)
+		clips.insert(i + 1, c)
+		_rebuild()
+
+func _mirror() -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		_set_clip("flip", not clips[i]["flip"])
 
 func _set_clip(key: String, value) -> void:
 	var at := _locate(time)

@@ -10,6 +10,8 @@ var stage := Stage.new()
 var img: Image
 var tex: ImageTexture
 var undo: Array[Image] = []
+var original: ImageTexture
+var before_view := ColorRect.new()
 var mode := 0 # 0 لا شيء، 1 ممحاة، 2 إزالة سريعة، 3 إزالة عنصر
 var mask: Image
 var backup: Image
@@ -42,6 +44,10 @@ func _ready() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	top.add_child(UI.icon_button("undo-2", _undo))
+	var compare := UI.icon_button("eye", func(): pass)
+	compare.button_down.connect(before_view.show)
+	compare.button_up.connect(before_view.hide)
+	top.add_child(compare)
 	top.add_child(UI.button("تصدير", _export, UI.ACCENT, "download"))
 	v.add_child(top)
 	v.add_child(stage)
@@ -67,6 +73,19 @@ func _ready() -> void:
 	inner.add_child(tabs)
 	v.add_child(sheet)
 	stage.brush_cb = _brush
+	# «قبل»: الصورة الأصلية فوق المعاينة ما دام زر العين مضغوطاً
+	original = ImageTexture.create_from_image(img)
+	before_view.color = UI.BG
+	before_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	before_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var before := TextureRect.new()
+	before.texture = original
+	before.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	before.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	before.set_anchors_preset(Control.PRESET_FULL_RECT)
+	before_view.add_child(before)
+	before_view.hide()
+	stage.add_child(before_view)
 	AI.progress.connect(_on_ai_progress)
 	AI.finished.connect(func(_i, _ok): _fill_ai())
 	_show_image()

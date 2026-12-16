@@ -13,12 +13,17 @@ const PRESETS := {
 	"دافئ": [0.02, 1.0, 1.1, 0.8, 0.0],
 	"بارد": [0.0, 1.05, 0.95, -0.8, 0.0],
 	"قديم": [0.05, 0.85, 0.5, 0.6, 0.7],
+	"صيفي": [0.06, 1.08, 1.3, 0.55, 0.0],
+	"ناعم": [0.08, 0.88, 0.95, 0.15, 0.0],
+	"ليلي": [-0.12, 1.2, 0.8, -0.6, 0.55],
+	"باهت": [0.07, 0.8, 0.65, 0.0, 0.0],
 }
 const PRESET_PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette"]
 const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "اهتزاز", "نبض", "فيلم قديم"]
 
 var vp := SubViewport.new()
 var back := ColorRect.new()
+var fill := TextureRect.new() # خلفية مموهة تملأ الفراغ حول الفيديو
 var media := TextureRect.new()
 var mat := ShaderMaterial.new()
 var view := TextureRect.new()
@@ -42,7 +47,14 @@ func _init() -> void:
 	media.material = mat
 	media.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	media.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fill.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fill.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	fill.modulate = Color(0.55, 0.55, 0.55)
+	fill.hide()
 	vp.add_child(back)
+	vp.add_child(fill)
 	vp.add_child(media)
 	add_child(vp)
 	view.texture = vp.get_texture()
@@ -58,9 +70,17 @@ func set_canvas(s: Vector2i) -> void:
 	vp.size = s
 	back.position = Vector2.ZERO
 	back.size = s
+	fill.position = Vector2.ZERO
+	fill.size = s
 	media.position = Vector2.ZERO
 	media.size = s
 	media.pivot_offset = Vector2(s) / 2
+
+## صورة مصغرة جداً تُكبَّر فتبدو مموهة
+func set_fill(image: Image) -> void:
+	var small: Image = image.duplicate()
+	small.resize(24, maxi(1, 24 * image.get_height() / image.get_width()), Image.INTERPOLATE_LANCZOS)
+	fill.texture = ImageTexture.create_from_image(small)
 
 func set_param(n: String, v) -> void:
 	mat.set_shader_parameter(n, v)

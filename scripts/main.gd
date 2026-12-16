@@ -47,7 +47,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	UI.backdrop(self, size)
 	if booting:
-		UI.draw_logo(self, size / 2.0, shown)
+		UI.draw_splash(self, size)
 
 func show_screen(node: Control) -> void:
 	if screen:
