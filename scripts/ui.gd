@@ -16,7 +16,13 @@ const MUTED := Color("8d8878")
 
 const STICKERS := ["heart", "star", "flame", "zap", "crown", "sun", "moon", "gift", "camera",
 	"party-popper", "cloud", "flower-2", "ghost", "rocket", "gem", "hand-metal"]
-const TOOL_ICONS := ["scissors", "image", "video", "plus", "arrow-right", "arrow-left", "undo-2", "redo-2",
+const CREATOR_ICONS := ["bell", "thumbs-up", "message-circle", "share-2", "bookmark", "at-sign", "hash", "eye",
+	"mic", "megaphone", "link", "circle-play", "users", "badge-check", "target", "lightbulb", "shopping-bag",
+	"dollar-sign", "trophy", "coffee", "tag", "sparkle"]
+const HISTORY_ICONS := ["landmark", "scroll", "swords", "castle", "map", "compass", "hourglass", "book-open",
+	"newspaper", "shield", "flag", "calendar", "clock", "map-pin", "feather", "mountain", "ship", "church",
+	"columns-2", "library", "skull", "anchor", "globe"]
+const TOOL_ICONS := ["brain", "scan-line", "rotate-ccw", "zap", "scissors", "image", "video", "plus", "arrow-right", "arrow-left", "undo-2", "redo-2",
 	"download", "upload", "sliders-horizontal", "eraser", "type", "crop", "sparkles", "sticker", "play",
 	"pause", "rotate-cw", "mirror-rectangular", "audio-lines", "trash", "gauge", "ratio", "wand-sparkles",
 	"copy", "layers", "clapperboard", "film", "timer", "check", "x", "palette", "arrow-left-right",
@@ -83,7 +89,7 @@ func icon(n: String) -> Texture2D:
 
 func all_icon_paths() -> Array:
 	var out := []
-	for n in TOOL_ICONS + STICKERS:
+	for n in TOOL_ICONS + STICKERS + CREATOR_ICONS + HISTORY_ICONS:
 		out.append("res://icons/%s.svg" % n)
 	return out
 
@@ -293,9 +299,10 @@ func toast(text: String) -> void:
 	tw.tween_callback(l.queue_free)
 
 ## نافذة تحميل بمقص، تتقدم مع العمل الفعلي
-func loading(title: String) -> Loader:
+func loading(title: String, cancel := true) -> Loader:
 	var l := Loader.new()
 	l.title = title
+	l.can_cancel = cancel
 	l.theme = theme
 	get_tree().root.add_child(l)
 	return l
@@ -305,15 +312,18 @@ class Loader extends Control:
 	var progress := 0.0
 	var note := ""
 	var cancelled := false
+	var can_cancel := true
 
 	func _ready() -> void:
 		position = Vector2.ZERO
 		size = get_viewport_rect().size
 		z_index = 100
-		var cancel := UI.button("إلغاء", func(): cancelled = true)
-		add_child(cancel)
-		cancel.position = Vector2(size.x / 2 - 100, size.y * 0.72)
-		cancel.size = Vector2(200, 76)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		if can_cancel:
+			var cancel := UI.button("إلغاء", func(): cancelled = true)
+			add_child(cancel)
+			cancel.position = Vector2(size.x / 2 - 100, size.y * 0.72)
+			cancel.size = Vector2(200, 76)
 
 	func set_progress(p: float, text := "") -> void:
 		progress = clampf(p, 0.0, 1.0)
@@ -333,24 +343,51 @@ class Loader extends Control:
 	func _center(txt: String, y: float, fs: int, col: Color) -> void:
 		draw_string(UI.font, Vector2(0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 
-## مقص متحرك يقص خطاً بطول نسبة التحميل
+## مقص ذهبي متحرك يقص خطاً بطول نسبة التحميل، وتتساقط منه شظايا
 func draw_scissors(ci: CanvasItem, c: Vector2, t: float, progress: float) -> void:
-	var half := 230.0
+	var half := 240.0
 	var x := c.x - half + half * 2.0 * progress
-	for i in 24:
-		var px := c.x - half + i * 20.0
-		if px > x:
-			ci.draw_line(Vector2(px, c.y), Vector2(px + 10, c.y), Color(MUTED, 0.6), 3.0)
-	ci.draw_line(Vector2(c.x - half, c.y), Vector2(x, c.y), GOLD, 6.0, true)
-	var open := 0.12 + 0.38 * absf(sin(t * 7.0))
 	var pivot := Vector2(x, c.y)
+	# الخط: المتبقي منقط، والمقصوص ذهبي متوهج
+	for i in 25:
+		var px := c.x - half + i * 20.0
+		if px > x + 10.0:
+			ci.draw_line(Vector2(px, c.y), Vector2(px + 10, c.y), Color(MUTED, 0.55), 3.0)
+	ci.draw_line(Vector2(c.x - half, c.y), Vector2(x, c.y), Color(GOLD, 0.25), 14.0, true)
+	ci.draw_line(Vector2(c.x - half, c.y), Vector2(x, c.y), GOLD, 5.0, true)
+	# شظايا تسقط من مكان القص
+	for i in 9:
+		var ph := fmod(t * 1.3 + i * 0.37, 1.0)
+		var sp := pivot + Vector2(-26.0 - i * 9.0 - ph * 30.0, 6.0 + ph * 90.0)
+		var a := (1.0 - ph) * 0.9
+		var rot := t * 3.0 + i
+		var d := Vector2(7, 3).rotated(rot)
+		ci.draw_colored_polygon(PackedVector2Array([sp + d, sp + d.orthogonal(), sp - d, sp - d.orthogonal()]), Color(GOLD_LIGHT if i % 2 == 0 else GOLD, a))
+	for r in range(5, 0, -1):
+		ci.draw_circle(pivot, r * 16.0, Color(GOLD, 0.03))
+	var open := 0.10 + 0.34 * (0.5 + 0.5 * sin(t * 8.0))
 	for side in [-1.0, 1.0]:
-		var dir := Vector2.RIGHT.rotated(open * side)
-		var n := dir.orthogonal() * 9.0
-		var col := GOLD if side < 0 else GOLD_LIGHT
-		ci.draw_colored_polygon(PackedVector2Array([pivot + n, pivot + dir * 120.0, pivot - n]), col)
-		var ring := pivot - dir * 70.0
-		ci.draw_line(pivot, ring, col, 14.0, true)
-		ci.draw_arc(ring - dir * 30.0, 30.0, 0, TAU, 40, col, 13.0, true)
-	ci.draw_circle(pivot, 9.0, INK)
-	ci.draw_arc(pivot, 9.0, 0, TAU, 20, TEXT, 2.0, true)
+		var rot: float = open * side
+		var blade := PackedVector2Array()
+		for q in [Vector2(-10, 0), Vector2(-10, -15), Vector2(38, -16), Vector2(150, -5), Vector2(176, 0)]:
+			blade.append(pivot + Vector2(q.x, q.y * side).rotated(rot))
+		var base := GOLD if side < 0 else Color("e0a300")
+		ci.draw_colored_polygon(blade, base)
+		# لمعة معدنية على ظهر النصل
+		var shine := PackedVector2Array()
+		for q in [Vector2(10, -13), Vector2(40, -14), Vector2(140, -5), Vector2(140, -8), Vector2(40, -11)]:
+			shine.append(pivot + Vector2(q.x, q.y * side).rotated(rot))
+		ci.draw_colored_polygon(shine, Color(GOLD_LIGHT, 0.85))
+		ci.draw_polyline(blade, Color(INK, 0.55), 1.5, true)
+		# الذراع والحلقة
+		var arm := pivot + Vector2(-70.0, 34.0 * -side).rotated(rot * 0.6)
+		ci.draw_line(pivot, arm, base, 15.0, true)
+		ci.draw_line(pivot, arm, Color(GOLD_LIGHT, 0.35), 4.0, true)
+		var ring := arm + Vector2(-26.0, 22.0 * -side)
+		ci.draw_arc(ring, 30.0, 0, TAU, 48, base, 12.0, true)
+		ci.draw_arc(ring, 30.0, PI * 1.1, PI * 1.7, 16, Color(GOLD_LIGHT, 0.9), 4.0, true)
+		ci.draw_arc(ring, 36.5, 0, TAU, 48, Color(INK, 0.5), 1.5, true)
+	# مسمار المحور
+	ci.draw_circle(pivot, 12.0, Color("8a6200"))
+	ci.draw_circle(pivot, 9.0, GOLD_LIGHT)
+	ci.draw_circle(pivot, 3.5, INK)

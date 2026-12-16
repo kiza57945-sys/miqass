@@ -10,7 +10,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 // غيّر الرقم ليطابق إصدار Godot عندك
-dependencies { compileOnly("org.godotengine:godot:4.6.0.stable") }
+dependencies {
+    compileOnly("org.godotengine:godot:4.6.0.stable")
+    compileOnly("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
+}
 tasks.register<Copy>("install") {
     dependsOn("assembleRelease")
     from("build/outputs/aar/miqass-release.aar")

@@ -77,4 +77,58 @@ func _ready() -> void:
 	t3.base_scale = 1.4
 	await _wait(0.6)
 	await _save("9_photo")
+
+	# ── اختبار الذكاء الاصطناعي والمسح النيون ──
+	var obj := Image.create(720, 960, false, Image.FORMAT_RGBA8)
+	for y in 960:
+		obj.fill_rect(Rect2i(0, y, 720, 1), Color("0e2a5a").lerp(Color("2a7fbf"), y / 960.0))
+	for y in range(380, 620):
+		for x in range(200, 520):
+			if Vector2(x - 360, y - 500).length() < 120:
+				obj.set_pixel(x, y, Color("e23b3b"))
+	obj.fill_rect(Rect2i(60, 700, 140, 140), Color("37d67a"))
+	obj.save_png(dir + "/obj.png")
+	main.open_editor("photo", dir + "/obj.png", "erase")
+	await _wait(1.0)
+	pe = main.screen
+	pe.radius = 22
+	pe._set_mode(4)
+	for i in 12:
+		pe._brush(Vector2(120 + i * 9, 770 + i * 3))
+	await _wait(0.3)
+	await _save("10_neon_erase")
+	pe._set_mode(3)
+	for i in 14:
+		pe._brush(Vector2(330 + i * 6, 470 + i * 4))
+	await _wait(0.3)
+	await _save("11_ai_mask")
+	var t0 := Time.get_ticks_msec()
+	await pe._ai_apply()
+	print("INPAINT_MS ", Time.get_ticks_msec() - t0)
+	await _wait(0.4)
+	await _save("12_ai_removed")
+	pe._tab("ai")
+	UI.select_tab(pe.tabs, 2)
+	await _wait(0.4)
+	await _save("13_ai_tab")
+	t0 = Time.get_ticks_msec()
+	await pe._ai_bg()
+	print("BG_MS ", Time.get_ticks_msec() - t0)
+	await _wait(0.4)
+	await _save("14_bg_removed")
+	main.open_editor("video", "fake.mp4", "text")
+	ed = main.screen
+	for i in 300:
+		if not ed.clips.is_empty():
+			break
+		await _wait(0.1)
+	ed._seek(2.0)
+	ed.stage.add_template(load("res://scripts/packs.gd").HISTORY[3])
+	ed.stage.add_template(load("res://scripts/packs.gd").CREATOR[1])
+	ed._tab("text")
+	await _wait(0.6)
+	await _save("15_templates")
+	ed._tab("sticker")
+	await _wait(0.4)
+	await _save("16_stickers_packs")
 	get_tree().quit()

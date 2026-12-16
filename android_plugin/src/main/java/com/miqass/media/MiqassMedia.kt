@@ -259,4 +259,14 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         ctx.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
         true
     } catch (e: Exception) { false }
+
+    @UsedByGodot
+    fun aiRemoveBg(model: String, img: String, outMask: String): Boolean = try {
+        MiqassAI.removeBg(model, img, outMask)
+    } catch (e: Throwable) { false }
+
+    @UsedByGodot
+    fun aiInpaint(model: String, img: String, mask: String, out: String): Boolean = try {
+        MiqassAI.inpaint(model, img, mask, out)
+    } catch (e: Throwable) { false }
 }

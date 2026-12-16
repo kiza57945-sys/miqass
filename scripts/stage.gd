@@ -1,6 +1,7 @@
 extends Control
 ## لوحة المعاينة: SubViewport بدقة التصدير، نفسها تُصوَّر عند الحفظ
 
+const Packs := preload("res://scripts/packs.gd")
 const Overlay := preload("res://scripts/overlay.gd")
 signal selected(item)
 
@@ -72,6 +73,20 @@ func add_item(text: String) -> Node2D:
 	it.text = text
 	it.anim = Overlay.DECOS[0]["anim"]
 	return _spawn(it)
+
+func add_template(t: Dictionary) -> Node2D:
+	var it: Node2D = Overlay.new()
+	it.text = t["t"]
+	var idx := 0
+	for i in Overlay.DECOS.size():
+		if Overlay.DECOS[i]["n"] == t["d"]:
+			idx = i
+	it.style = idx
+	it.anim = t["a"]
+	_spawn(it)
+	it.base_pos = Vector2(vp.size.x * 0.5, vp.size.y * t["y"])
+	it.apply_time(time)
+	return it
 
 func add_icon(icon_name: String) -> Node2D:
 	var it: Node2D = Overlay.new()
@@ -189,6 +204,10 @@ func text_tools(video := false) -> VBoxContainer:
 	box.add_child(_deco_strip("en"))
 	box.add_child(UI.label("زخرفات عربية", 20, UI.MUTED))
 	box.add_child(_deco_strip("ar"))
+	box.add_child(UI.label("قوالب صناع المحتوى", 20, UI.MUTED))
+	box.add_child(_template_strip(Packs.CREATOR))
+	box.add_child(UI.label("قوالب التاريخ والوثائقيات", 20, UI.MUTED))
+	box.add_child(_template_strip(Packs.HISTORY))
 	box.add_child(UI.label("حركة النص", 20, UI.MUTED))
 	box.add_child(_anim_strip())
 	box.add_child(UI.label("اللون", 20, UI.MUTED))
@@ -196,13 +215,30 @@ func text_tools(video := false) -> VBoxContainer:
 	_size_sliders(box)
 	return box
 
+func _template_strip(pack: Array) -> ScrollContainer:
+	var list := []
+	for t in pack:
+		list.append([t["t"], add_template.bind(t)])
+	var sc := UI.strip(list)
+	for b in sc.get_child(0).get_children():
+		b.custom_minimum_size.x = 200
+		b.add_theme_font_size_override("font_size", 22)
+	return sc
+
+func _icon_strip(names: Array) -> ScrollContainer:
+	var list := []
+	for n in names:
+		list.append(["", add_icon.bind(n), n])
+	return UI.strip(list)
+
 ## ملصقات الأيقونات
 func sticker_tools(video := false) -> VBoxContainer:
 	var box := VBoxContainer.new()
-	var list := []
-	for n in UI.STICKERS:
-		list.append(["", add_icon.bind(n), n])
-	box.add_child(UI.strip(list))
+	box.add_child(_icon_strip(UI.STICKERS))
+	box.add_child(UI.label("صناع المحتوى", 20, UI.MUTED))
+	box.add_child(_icon_strip(UI.CREATOR_ICONS))
+	box.add_child(UI.label("التاريخ والوثائقيات", 20, UI.MUTED))
+	box.add_child(_icon_strip(UI.HISTORY_ICONS))
 	box.add_child(UI.strip(_timing_items(video)))
 	box.add_child(UI.swatches(func(c): _set_color(c)))
 	box.add_child(_anim_strip())

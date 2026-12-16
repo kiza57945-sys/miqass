@@ -11,6 +11,7 @@ boot_splash/show_image=false
 [autoload]
 UI="*res://scripts/ui.gd"
 Media="*res://scripts/media.gd"
+AI="*res://scripts/ai.gd"
 
 [display]
 window/size/viewport_width=720

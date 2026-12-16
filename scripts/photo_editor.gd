@@ -5,12 +5,18 @@ var main: Control
 var source := ""
 var start_tab := ""
 var tabs: HBoxContainer
-var _ids := ["adjust", "erase", "text", "sticker", "crop", "fx"]
+var _ids := ["adjust", "erase", "ai", "text", "sticker", "crop", "fx"]
 var stage := Stage.new()
 var img: Image
 var tex: ImageTexture
 var undo: Array[Image] = []
-var mode := 0 # 0 لا شيء، 1 ممحاة، 2 إزالة عنصر
+var mode := 0 # 0 لا شيء، 1 ممحاة، 2 إزالة سريعة، 3 ممحاة ذكية، 4 مسح نيون
+var mask: Image
+var backup: Image
+var ai_box: VBoxContainer
+var _bars := {}
+const NEON_A := Color(0.1, 1.0, 0.95)
+const NEON_B := Color(1.0, 0.18, 0.85)
 var radius := 30.0
 var panel := VBoxContainer.new()
 var _last_brush := 0
@@ -54,6 +60,7 @@ func _ready() -> void:
 	tabs = UI.tabbar([
 		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
 		["eraser", "مسح", _tab.bind("erase")],
+		["brain", "ذكاء", _tab.bind("ai")],
 		["type", "نص", _tab.bind("text")],
 		["sparkles", "ملصقات", _tab.bind("sticker")],
 		["crop", "قص", _tab.bind("crop")],
@@ -61,6 +68,8 @@ func _ready() -> void:
 	inner.add_child(tabs)
 	v.add_child(sheet)
 	stage.brush_cb = _brush
+	AI.progress.connect(_on_ai_progress)
+	AI.finished.connect(func(_i, _ok): _fill_ai())
 	_show_image()
 	var first := start_tab if _ids.has(start_tab) else "adjust"
 	UI.select_tab(tabs, _ids.find(first))
@@ -91,11 +100,14 @@ func _make_tab(tab: String) -> Control:
 		"adjust": return stage.adjust_tools()
 		"text": return stage.text_tools()
 		"sticker": return stage.sticker_tools()
+		"ai": return _ai_tab()
 	var box := VBoxContainer.new()
 	if tab == "erase":
-		box.add_child(UI.strip([["ممحاة شفافة", _set_mode.bind(1), "eraser"], ["إزالة عنصر", _set_mode.bind(2), "wand-sparkles"]]))
+		box.add_child(UI.strip([["مسح نيون", _set_mode.bind(4), "zap"], ["ممحاة شفافة", _set_mode.bind(1), "eraser"],
+			["إزالة سريعة", _set_mode.bind(2), "wand-sparkles"], ["ممحاة ذكية", _set_mode.bind(3), "brain"]]))
 		box.add_child(UI.slider("حجم الفرشاة", 8, 90, radius, func(x): radius = x))
-		box.add_child(UI.label("«إزالة عنصر» تملأ المكان من محيطه، وتناسب العناصر الصغيرة", 20, UI.MUTED))
+		box.add_child(UI.strip([["طبّق الإزالة", _ai_apply, "check"], ["مسح التحديد", _clear_mask, "rotate-ccw"]]))
+		box.add_child(UI.label("«ممحاة ذكية»: لوّن العنصر بالنيون ثم اضغط «طبّق». «مسح نيون» يمسح بحافة متوهجة", 20, UI.MUTED))
 	elif tab == "crop":
 		box.add_child(UI.strip([["تدوير", _rotate, "rotate-cw"], ["عكس", _flip, "mirror-rectangular"], ["1:1", _crop.bind(1.0)],
 			["9:16", _crop.bind(9.0 / 16.0)], ["16:9", _crop.bind(16.0 / 9.0)], ["4:5", _crop.bind(0.8)]]))
@@ -117,11 +129,19 @@ func _push_undo() -> void:
 		undo.pop_front()
 
 func _undo() -> void:
+	if backup != null:
+		_clear_mask()
+		return
 	if not undo.is_empty():
 		img = undo.pop_back()
 		_show_image()
 
 func _brush(p: Vector2) -> void:
+	if _busy:
+		return
+	if mode == 3:
+		_paint_mask(p)
+		return
 	var now := Time.get_ticks_msec()
 	if now - _last_brush > 400:
 		_push_undo()
@@ -134,7 +154,7 @@ func _brush(p: Vector2) -> void:
 			var q := c + Vector2i(x, y)
 			if x * x + y * y > r * r or not bounds.has_point(q):
 				continue
-			if mode == 1:
+			if mode == 1 or mode == 4:
 				img.set_pixelv(q, Color(0, 0, 0, 0))
 				continue
 			# ملء بمزج لونَي حافتي الدائرة أفقياً وعمودياً
@@ -143,7 +163,146 @@ func _brush(p: Vector2) -> void:
 			var a := _px(c.x - w, q.y).lerp(_px(c.x + w, q.y), float(x + w) / (2 * w))
 			var b := _px(q.x, c.y - h).lerp(_px(q.x, c.y + h), float(y + h) / (2 * h))
 			img.set_pixelv(q, a.lerp(b, 0.5))
+	if mode == 4:
+		_neon_rim(c, r, bounds)
 	tex.update(img)
+
+## حافة نيون متوهجة حول المنطقة الممسوحة: تتلاشى للخارج
+func _neon_rim(c: Vector2i, r: int, bounds: Rect2i) -> void:
+	var rim := maxi(4, int(r * 0.28))
+	var t := (sin(c.x * 0.012 + c.y * 0.008) + 1.0) * 0.5
+	var neon := NEON_A.lerp(NEON_B, t)
+	var o := r + rim
+	for y in range(-o, o + 1):
+		for x in range(-o, o + 1):
+			var d2 := x * x + y * y
+			if d2 <= r * r or d2 > o * o:
+				continue
+			var q := c + Vector2i(x, y)
+			if not bounds.has_point(q):
+				continue
+			var px := img.get_pixelv(q)
+			if px.a < 0.5:
+				continue
+			var k := 1.0 - (sqrt(d2) - r) / rim
+			img.set_pixelv(q, px.lerp(neon, k * k * 0.95))
+
+func _paint_mask(p: Vector2) -> void:
+	if mask == null or mask.get_size() != img.get_size():
+		mask = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_L8)
+		backup = img.duplicate()
+	var r := int(radius * maxf(1.0, img.get_width() / 720.0))
+	var c := Vector2i(p)
+	var bounds := Rect2i(Vector2i.ZERO, img.get_size())
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			var q := c + Vector2i(x, y)
+			if x * x + y * y > r * r or not bounds.has_point(q):
+				continue
+			if mask.get_pixelv(q).r > 0.5:
+				continue
+			mask.set_pixelv(q, Color.WHITE)
+			img.set_pixelv(q, img.get_pixelv(q).lerp(NEON_B, 0.55))
+	tex.update(img)
+
+func _clear_mask() -> void:
+	if backup != null:
+		img = backup
+		_show_image()
+	mask = null
+	backup = null
+
+var _busy := false
+
+func _wait(text: String) -> Node:
+	_busy = true
+	var l := UI.loading(text, false)
+	var tw := l.create_tween()
+	tw.tween_method(l.set_progress.bind("يعمل على جهازك"), 0.0, 0.95, 12.0)
+	return l
+
+func _ai_apply() -> void:
+	if _busy:
+		return
+	if mask == null or backup == null:
+		UI.toast("لوّن العنصر بالفرشاة أولاً (ممحاة ذكية)")
+		return
+	var src := backup
+	var m := mask
+	mask = null
+	backup = null
+	img = src
+	_push_undo()
+	var l := _wait("إزالة العنصر")
+	var res: Array = await AI.inpaint(src, m)
+	l.queue_free()
+	_busy = false
+	img = res[0]
+	_show_image()
+	UI.toast("تمت الإزالة بالذكاء الاصطناعي ✓" if res[1] else "إزالة محلية تقريبية، حمّل نموذج الممحاة لنتيجة أدق")
+
+func _ai_bg() -> void:
+	if _busy:
+		return
+	_clear_mask()
+	_push_undo()
+	var l := _wait("حذف الخلفية")
+	var res: Array = await AI.remove_bg(img)
+	l.queue_free()
+	_busy = false
+	img = res[0]
+	_show_image()
+	UI.toast("تم حذف الخلفية بالذكاء الاصطناعي ✓" if res[1] else "حذف تقريبي بدون نموذج، حمّل نموذج الخلفية لنتيجة أدق")
+
+func _ai_tab() -> Control:
+	ai_box = VBoxContainer.new()
+	ai_box.add_theme_constant_override("separation", 10)
+	_fill_ai()
+	return ai_box
+
+func _fill_ai() -> void:
+	if ai_box == null or not is_instance_valid(ai_box):
+		return
+	for c in ai_box.get_children():
+		c.queue_free()
+	_bars.clear()
+	ai_box.add_child(UI.strip([["حذف الخلفية", _ai_bg, "scan-line"], ["ممحاة ذكية", func(): UI.select_tab(tabs, 1); _tab("erase"); _set_mode(3), "brain"]]))
+	for id in AI.MODELS:
+		var m: Dictionary = AI.MODELS[id]
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(UI.CARD, 20, Color(UI.GOLD, 0.25), 1))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		card.add_child(h)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(UI.label("نموذج " + m["name"], 24))
+		var ready: bool = AI.has(id)
+		var status := "جاهز · يعمل بلا إنترنت" if ready else "غير محمّل · %d MB" % m["mb"]
+		col.add_child(UI.label(status, 19, UI.GOLD if ready else UI.MUTED))
+		h.add_child(col)
+		if ready:
+			h.add_child(UI.button("حذف", AI.remove_model.bind(id), UI.CARD2))
+		elif AI.is_downloading():
+			var bar := ProgressBar.new()
+			bar.custom_minimum_size = Vector2(150, 20)
+			bar.max_value = 1.0
+			bar.show_percentage = false
+			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_bars[id] = bar
+			h.add_child(bar)
+		else:
+			h.add_child(UI.button("تحميل", AI.download.bind(id), UI.ACCENT, "download"))
+		ai_box.add_child(card)
+	if not AI.engine():
+		ai_box.add_child(UI.label("المحرك المحلي يعمل على أندرويد فقط. هنا يُستخدم البديل التقريبي", 19, UI.MUTED))
+	else:
+		ai_box.add_child(UI.label("النماذج اختيارية. تُحمَّل مرة واحدة ثم تعمل بلا إنترنت. بدونها يعمل بديل تقريبي", 19, UI.MUTED))
+
+func _on_ai_progress(id: String, frac: float) -> void:
+	if _bars.has(id) and is_instance_valid(_bars[id]):
+		_bars[id].value = frac
+
 
 func _px(x: int, y: int) -> Color:
 	return img.get_pixel(clampi(x, 0, img.get_width() - 1), clampi(y, 0, img.get_height() - 1))

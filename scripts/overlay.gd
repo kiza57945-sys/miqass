@@ -12,6 +12,10 @@ const DECOS := [
 	{"n": "لالزار", "lang": "ar", "sample": "مقص", "font": "deco_lalezar", "color": Color("ffffff"), "outline": Color("b98500"), "os": 14, "orn": ["✦", "✦"], "flourish": false, "anim": 11, "size": 86},
 	{"n": "كوفي", "lang": "ar", "sample": "كوفي", "font": "deco_reem", "color": Color("ffc629"), "outline": Color("000000"), "os": 12, "orn": ["◆", "◆"], "flourish": true, "anim": 12, "size": 74},
 	{"n": "رقعة", "lang": "ar", "sample": "رقعة", "font": "deco_rakkas", "color": Color("ffffff"), "outline": Color("000000"), "os": 14, "orn": ["★", "★"], "flourish": false, "anim": 3, "size": 80},
+	{"n": "Chapter", "lang": "en", "sample": "Chapter", "font": "deco_cinzel", "color": Color("ffffff"), "outline": Color("000000"), "os": 8, "orn": ["◆", "◆"], "flourish": true, "anim": 5, "size": 62},
+	{"n": "Cinema", "lang": "en", "sample": "CINEMA", "font": "deco_bebas", "color": Color("f7f2e4"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": true, "anim": 12, "size": 90},
+	{"n": "مخطوطة", "lang": "ar", "sample": "مخطوطة", "font": "deco_aref", "color": Color("ffe9a0"), "outline": Color("000000"), "os": 8, "orn": ["❖", "❖"], "flourish": true, "anim": 5, "size": 76},
+	{"n": "وثائقي", "lang": "ar", "sample": "وثائقي", "font": "deco_reem", "color": Color("ffffff"), "outline": Color("000000"), "os": 10, "orn": ["", ""], "flourish": true, "anim": 12, "size": 70},
 	{"n": "مرح", "lang": "ar", "sample": "مرح", "font": "deco_marhey", "color": Color("fff200"), "outline": Color("000000"), "os": 14, "orn": ["❀", "❀"], "flourish": false, "anim": 9, "size": 74},
 ]
 const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج", "تلألؤ", "ظهور بتكبير", "انزلاق"]

@@ -18,3 +18,6 @@ class Exporter extends EditorExportPlugin:
 
 	func _get_android_libraries(_platform, _debug) -> PackedStringArray:
 		return PackedStringArray(["miqass/miqass.aar"])
+
+	func _get_android_dependencies(_platform, _debug) -> PackedStringArray:
+		return PackedStringArray(["com.microsoft.onnxruntime:onnxruntime-android:1.19.2"])
