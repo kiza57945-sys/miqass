@@ -22,7 +22,7 @@ func path(id: String) -> String:
 	return ProjectSettings.globalize_path("user://models/" + MODELS[id]["file"])
 
 func has(id: String) -> bool:
-	var p := "user://models/" + MODELS[id]["file"]
+	var p: String = "user://models/" + MODELS[id]["file"]
 	return _size(p) > 1000000
 
 func _size(p: String) -> int:
@@ -76,7 +76,7 @@ func _fail(id: String) -> void:
 	finished.emit(id, false)
 
 func _on_done(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray, id: String) -> void:
-	var part := "user://models/" + MODELS[id]["file"] + ".part"
+	var part: String = "user://models/" + MODELS[id]["file"] + ".part"
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or _size(part) < 1000000:
 		_fail(id)
 		return
@@ -112,7 +112,7 @@ func _bg_job(img: Image, use_model: bool) -> Image:
 	if use_model:
 		var tin := ProjectSettings.globalize_path("user://ai_in.png")
 		var tout := ProjectSettings.globalize_path("user://ai_mask.png")
-		var small := img.duplicate()
+		var small: Image = img.duplicate()
 		var k := minf(1.0, 1024.0 / maxi(small.get_width(), small.get_height()))
 		if k < 1.0:
 			small.resize(int(small.get_width() * k), int(small.get_height() * k), Image.INTERPOLATE_BILINEAR)
@@ -138,7 +138,7 @@ func _apply_mask(img: Image, mask: Image) -> Image:
 
 ## بدون نموذج: ملء فيضي من الحواف بلون الخلفية
 func _classic_mask(src: Image) -> Image:
-	var im := src.duplicate()
+	var im: Image = src.duplicate()
 	var k := minf(1.0, 384.0 / maxi(im.get_width(), im.get_height()))
 	im.resize(maxi(8, int(im.get_width() * k)), maxi(8, int(im.get_height() * k)), Image.INTERPOLATE_BILINEAR)
 	im.convert(Image.FORMAT_RGB8)
@@ -204,7 +204,7 @@ func _inpaint_job(img: Image, mask: Image, use_model: bool) -> Image:
 		var b := ProjectSettings.globalize_path("user://ai_m.png")
 		var c := ProjectSettings.globalize_path("user://ai_out.png")
 		img.save_png(a)
-		var m := mask.duplicate()
+		var m: Image = mask.duplicate()
 		m.convert(Image.FORMAT_RGB8)
 		m.save_png(b)
 		if Media.plugin.aiInpaint(path("erase"), a, b, c):
@@ -239,9 +239,9 @@ func _diffuse(img: Image, mask: Image) -> Image:
 	var k := minf(1.0, 160.0 / maxi(r.size.x, r.size.y))
 	var sw := maxi(4, int(r.size.x * k))
 	var sh := maxi(4, int(r.size.y * k))
-	var small := crop.duplicate()
+	var small: Image = crop.duplicate()
 	small.resize(sw, sh, Image.INTERPOLATE_BILINEAR)
-	var sm := cm.duplicate()
+	var sm: Image = cm.duplicate()
 	sm.resize(sw, sh, Image.INTERPOLATE_NEAREST)
 	var f := PackedFloat32Array()
 	f.resize(sw * sh * 3)
