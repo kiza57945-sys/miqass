@@ -26,7 +26,7 @@ var _shown := ""
 var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
-var _cat_ids := ["fx", "trans", "text", "sticker", "filters"]
+var _cat_ids := ["edit", "audio", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
 	if Media.plugin == null:
@@ -88,13 +88,6 @@ func _ready() -> void:
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 6)
 	sheet.add_child(inner)
-	cats = UI.tabbar([
-		["aperture", "التأثيرات", _tab.bind("fx")],
-		["arrow-left-right", "الانتقالات", _tab.bind("trans")],
-		["type", "النصوص", _tab.bind("text")],
-		["sticker", "ملصقات", _tab.bind("sticker")],
-		["palette", "الفلاتر", _tab.bind("filters")]])
-	inner.add_child(cats)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.y = 190
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -102,25 +95,36 @@ func _ready() -> void:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(panel)
 	inner.add_child(scroll)
-	inner.add_child(UI.toolrow([
-		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
-		["gauge", "سرعة", _tab.bind("speed")],
-		["scissors", "قص", _split],
-		["copy", "تكرار", _duplicate],
-		["trash", "حذف", _delete],
-		["arrow-right", "تقديم", _move_left],
-		["arrow-left", "تأخير", _move_right],
-		["mirror-rectangular", "عكس", _mirror],
-		["audio-lines", "موسيقى", func(): Media.pick("audio", _set_music)],
-		["plus", "فيديو", func(): Media.pick("video", _import)],
-		["ratio", "المقاس", _tab.bind("ratio")]]))
+	cats = UI.tabbar([
+		["scissors", "تعديل", _tab.bind("edit")],
+		["audio-lines", "الصوت", _tab.bind("audio")],
+		["type", "النص", _tab.bind("text")],
+		["sticker", "ملصقات", _tab.bind("sticker")],
+		["aperture", "المؤثرات", _tab.bind("fx")],
+		["palette", "الفلاتر", _tab.bind("filters")],
+		["sliders-horizontal", "الضبط", _tab.bind("adjust")],
+		["ratio", "المقاس", _tab.bind("ratio")]])
+	# ثمانية أقسام تظهر كلها دون تمرير
+	cats.add_theme_constant_override("separation", 2)
+	for b in cats.get_children():
+		b.add_theme_font_size_override("font_size", 17)
+		b.clip_text = true
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var st: StyleBoxFlat = b.get_theme_stylebox(state).duplicate()
+			st.content_margin_left = 2
+			st.content_margin_right = 2
+			b.add_theme_stylebox_override(state, st)
+	inner.add_child(cats)
 	v.add_child(sheet)
-	var first := start_tab if start_tab != "" else "fx"
+	var first := start_tab if start_tab != "" else "edit"
 	var idx := _cat_ids.find(first)
 	if idx >= 0:
 		UI.select_tab(cats, idx)
 	_tab(first)
-	_import(source)
+	await _import(source)
+	if not main.pending_template.is_empty() and not clips.is_empty():
+		stage.add_template(main.pending_template)
+		main.pending_template = {}
 
 func _draw() -> void:
 	UI.backdrop(self, size)
@@ -136,6 +140,14 @@ func _tab(tab: String) -> void:
 		box.name = tab
 		panel.add_child(box)
 	box.show()
+
+## صفحة فرعية داخل قسم «تعديل»
+func _show_sub(tab: String) -> void:
+	_tab(tab)
+
+func _remove_music() -> void:
+	music = ""
+	UI.toast("أزيلت الموسيقى")
 
 func _thumb_tile(title: String, params: Dictionary, cb: Callable) -> Button:
 	var b := Button.new()
@@ -186,6 +198,22 @@ func _thumb_row(tiles: Array) -> ScrollContainer:
 func _make_tab(tab: String) -> Control:
 	var box := VBoxContainer.new()
 	match tab:
+		"edit":
+			box.add_child(UI.toolgrid([
+				["scissors", "تقسيم", _split],
+				["gauge", "السرعة", _show_sub.bind("speed")],
+				["arrow-left-right", "الانتقالات", _show_sub.bind("trans")],
+				["trash", "حذف", _delete],
+				["copy", "تكرار", _duplicate],
+				["mirror-rectangular", "عكس", _mirror],
+				["arrow-right", "تقديم", _move_left],
+				["arrow-left", "تأخير", _move_right],
+				["plus", "فيديو", func(): Media.pick("video", _import)]], 5))
+		"audio":
+			box.add_child(UI.toolrow([
+				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
+				["trash", "إزالة الموسيقى", _remove_music]]))
+			box.add_child(UI.label("الصيغ المدعومة AAC و M4A", 20, UI.MUTED))
 		"text":
 			return stage.text_tools(true)
 		"sticker":

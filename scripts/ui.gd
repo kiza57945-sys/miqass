@@ -193,6 +193,16 @@ func toolrow(items: Array) -> ScrollContainer:
 		row.add_child(t)
 	return sc
 
+## شبكة أدوات تظهر كلها دون تمرير: [أيقونة، نص، دالة]
+func toolgrid(items: Array, columns: int) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for it in items:
+		grid.add_child(tile(it[0], it[1], it[2], 90))
+	return grid
+
 func swatches(cb: Callable) -> ScrollContainer:
 	var sc := _hscroll(70)
 	var row := HBoxContainer.new()
