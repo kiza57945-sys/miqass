@@ -8,7 +8,7 @@ uniform float vignette = 0.0;
 uniform float blur = 0.0;
 uniform float bars = 0.0;   // شريط سينمائي (نسبة من الارتفاع)
 uniform float grain = 0.0;
-// 1 glitch, 2 VHS, 3 RGB, 4 بكسل, 5 وميض, 6 مرآة, 7 اهتزاز, 8 نبض, 9 فيلم قديم
+// 1 glitch, 2 VHS, 3 RGB, 4 بكسل, 5 وميض, 6 مرآة, 7 اهتزاز, 8 نبض, 9 فيلم قديم, 10 زووم ضبابي, 11 تسريب ضوء, 12 ثلج, 13 تموج, 14 أربع نسخ, 15 بريق
 uniform int fx = 0;
 uniform float t = 0.0;
 uniform float tint = 1.0;
@@ -27,7 +27,15 @@ void fragment() {
 	if (fx == 6 && uv.x > 0.5) uv.x = 1.0 - uv.x;
 	if (fx == 7) uv = (uv - 0.5) / 1.04 + 0.5 + vec2(sin(t * 80.0), cos(t * 70.0)) * 0.008;
 	if (fx == 8) uv = (uv - 0.5) / (1.0 + 0.10 * pow(abs(sin(t * 4.0)), 3.0)) + 0.5;
+	if (fx == 13) uv.x += sin(uv.y * 28.0 + t * 4.0) * 0.008;
+	if (fx == 14) uv = fract(uv * 2.0);
 	vec4 c = texture(TEXTURE, uv);
+	if (fx == 10) {
+		float power = 0.04 * pow(abs(sin(t * 3.0)), 4.0) + 0.006;
+		vec3 sum = vec3(0.0);
+		for (int i = 0; i < 8; i++) sum += texture(TEXTURE, mix(uv, vec2(0.5), float(i) * power / 2.0)).rgb;
+		c.rgb = sum / 8.0;
+	}
 	if (blur > 0.0) {
 		vec3 sum = vec3(0.0);
 		for (int x = -3; x <= 3; x++)
@@ -51,6 +59,24 @@ void fragment() {
 		vec3 sepia = vec3(dot(c.rgb, vec3(0.393, 0.769, 0.189)), dot(c.rgb, vec3(0.349, 0.686, 0.168)), dot(c.rgb, vec3(0.272, 0.534, 0.131)));
 		c.rgb = mix(c.rgb, sepia, 0.85) * (0.9 + 0.1 * rnd(floor(t * 18.0)));
 		if (rnd(floor(t * 10.0) + floor(UV.x * 60.0)) > 0.993) c.rgb += 0.3;
+	}
+	if (fx == 11) {
+		float a = smoothstep(0.75, 0.0, distance(UV, vec2(0.1 + 0.5 * abs(sin(t * 0.7)), 0.15)));
+		float b = smoothstep(0.6, 0.0, distance(UV, vec2(0.95, 0.6 + 0.3 * sin(t * 0.9))));
+		c.rgb = 1.0 - (1.0 - c.rgb) * (1.0 - vec3(1.0, 0.45, 0.1) * a * 0.75) * (1.0 - vec3(1.0, 0.8, 0.3) * b * 0.5);
+	}
+	if (fx == 12 || fx == 15) {
+		for (int i = 1; i <= 3; i++) {
+			vec2 p = UV * vec2(9.0, 16.0) * (0.6 + 0.35 * float(i));
+			if (fx == 12) { p.y -= t * (0.7 + 0.3 * float(i)); p.x += sin(t + p.y) * 0.25; }
+			vec2 cell = floor(p);
+			vec2 d = fract(p) - 0.5 - (vec2(rnd2(cell), rnd2(cell + 3.1)) - 0.5) * 0.6;
+			if (fx == 12) c.rgb += smoothstep(0.09, 0.02, length(d)) * step(0.55, rnd2(cell + 7.0)) * 0.8;
+			else {
+				float star = max(0.0, 1.0 - (abs(d.x) * 30.0 * abs(d.y) * 30.0 + length(d) * 4.5));
+				c.rgb += vec3(1.0, 0.93, 0.7) * star * step(0.8, rnd2(cell + 9.0)) * pow(abs(sin(t * 3.0 + rnd2(cell) * 6.28)), 6.0) * 1.5;
+			}
+		}
 	}
 	if (grain > 0.0) c.rgb += (rnd2(UV * 900.0 + fract(t) * 50.0) - 0.5) * grain;
 	c.rgb *= 1.0 - vignette * smoothstep(0.25, 0.75, distance(UV, vec2(0.5)));

@@ -1,6 +1,8 @@
 extends Control
 
 const Packs := preload("res://scripts/packs.gd")
+const Projects := preload("res://scripts/projects.gd")
+var projects_page: ScrollContainer
 var edit_page: VBoxContainer
 var templates_page: ScrollContainer
 
@@ -62,9 +64,17 @@ func _ready() -> void:
 	v.add_child(templates_page)
 	templates_page.hide()
 
+	projects_page = ScrollContainer.new()
+	projects_page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	projects_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(projects_page)
+	_fill_projects()
+	projects_page.hide()
+
 	var nav := UI.tabbar([
-		["scissors", "تحرير", _page.bind(false)],
-		["clapperboard", "القوالب", _page.bind(true)]])
+		["scissors", "تحرير", _page.bind(0)],
+		["clapperboard", "القوالب", _page.bind(1)],
+		["folder-open", "مشاريعي", _page.bind(2)]])
 	nav.anchor_top = 1.0
 	nav.anchor_bottom = 1.0
 	nav.anchor_right = 1.0
@@ -74,9 +84,43 @@ func _ready() -> void:
 	nav.offset_right = -24
 	add_child(nav)
 
-func _page(templates: bool) -> void:
-	edit_page.visible = not templates
-	templates_page.visible = templates
+func _page(page: int) -> void:
+	edit_page.visible = page == 0
+	templates_page.visible = page == 1
+	projects_page.visible = page == 2
+
+func _fill_projects() -> void:
+	for c in projects_page.get_children():
+		if not c is ScrollBar:
+			c.queue_free()
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 14)
+	projects_page.add_child(col)
+	var ids := Projects.ids()
+	if ids.is_empty():
+		col.add_child(UI.label("لا توجد مشاريع محفوظة", 26, UI.MUTED))
+	for id in ids:
+		var data := Projects.read(id)
+		if data.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var when := Time.get_datetime_dict_from_unix_time(int(data.get("saved", 0)) + int(Time.get_time_zone_from_system().bias) * 60)
+		var kind: String = data.kind
+		var open := UI.button("%s  %02d/%02d  %02d:%02d" % ["فيديو" if kind == "video" else "صورة", when.day, when.month, when.hour, when.minute],
+			func(): main.open_editor(kind, "", "", id), UI.CARD, "clapperboard" if kind == "video" else "image")
+		open.custom_minimum_size.y = 150
+		open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var thumb := Image.load_from_file("%s/%s.png" % [Projects.DIR, id])
+		if thumb:
+			open.icon = ImageTexture.create_from_image(thumb)
+			open.add_theme_constant_override("icon_max_width", 120)
+			for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+				open.add_theme_color_override(k, Color.WHITE)
+		row.add_child(open)
+		row.add_child(UI.icon_button("trash", func(): Projects.remove(id); _fill_projects()))
+		col.add_child(row)
 
 func _templates() -> ScrollContainer:
 	var sc := ScrollContainer.new()
@@ -94,7 +138,7 @@ func _templates() -> ScrollContainer:
 		grid.add_theme_constant_override("h_separation", 12)
 		grid.add_theme_constant_override("v_separation", 12)
 		for t in section[1]:
-			var b := UI.button(t["t"], _use_template.bind(t))
+			var b := UI.button(t["t"], _use_template.bind(t), UI.CARD, "type")
 			b.custom_minimum_size.y = 120
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.mouse_filter = Control.MOUSE_FILTER_PASS

@@ -14,6 +14,7 @@ boot_splash/stretch_mode=0
 UI="*res://scripts/ui.gd"
 Media="*res://scripts/media.gd"
 AI="*res://scripts/ai.gd"
+Speech="*res://scripts/speech.gd"
 
 [display]
 window/size/viewport_width=720
@@ -27,6 +28,9 @@ enabled=PackedStringArray("res://addons/miqass/plugin.cfg")
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true
+
+[gui]
+common/default_scroll_deadzone=18
 
 [internationalization]
 rendering/text_driver="text_server_adv"

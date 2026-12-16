@@ -26,7 +26,8 @@ const TOOL_ICONS := ["brain", "scan-line", "rotate-ccw", "zap", "scissors", "ima
 	"download", "upload", "sliders-horizontal", "eraser", "type", "crop", "sparkles", "sticker", "play",
 	"pause", "rotate-cw", "mirror-rectangular", "audio-lines", "trash", "gauge", "ratio", "wand-sparkles",
 	"copy", "layers", "clapperboard", "film", "timer", "check", "x", "palette", "arrow-left-right",
-	"zoom-in", "contrast", "crown", "aperture", "lasso-select", "sticker"]
+	"zoom-in", "contrast", "crown", "aperture", "lasso-select", "sticker", "save", "captions", "languages", "folder-open", "volume-x",
+	"snowflake", "activity", "square", "rectangle-vertical", "rectangle-horizontal", "cloud-download", "type-outline", "ban"]
 const DECO_FONTS := ["deco_cinzel", "deco_pacifico", "deco_bebas", "deco_lobster",
 	"deco_aref", "deco_lalezar", "deco_reem", "deco_rakkas", "deco_marhey"]
 const SWATCHES := [Color("ffffff"), Color("ffc629"), Color("ff5c5c"), Color("5cffb0"),
@@ -40,6 +41,7 @@ var symbols: FontFile = preload("res://fonts/main.ttf")
 var fonts := {}
 
 func _ready() -> void:
+	get_tree().node_added.connect(_touch_friendly)
 	font.fallbacks = [symbols]
 	font_black.fallbacks = [symbols]
 	for n in DECO_FONTS:
@@ -74,6 +76,19 @@ func _ready() -> void:
 	theme.set_stylebox("scroll", "VScrollBar", StyleBoxEmpty.new())
 	for g in ["grabber", "grabber_highlight", "grabber_pressed"]:
 		theme.set_stylebox(g, "VScrollBar", box(Color(0, 0, 0, 0), 4))
+
+## يجعل السحب فوق الأزرار يمرر القائمة، ويبدأ الأشرطة الأفقية من اليمين
+func _touch_friendly(n: Node) -> void:
+	if n is BaseButton or n is PanelContainer:
+		n.mouse_filter = Control.MOUSE_FILTER_PASS
+	if n is ScrollContainer:
+		var start := func():
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if is_instance_valid(n) and n.is_inside_tree() and n.is_layout_rtl() \
+					and n.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+				n.scroll_horizontal = 100000
+		n.ready.connect(start, CONNECT_ONE_SHOT)
 
 func _dot(c: Color) -> Texture2D:
 	var d := 40

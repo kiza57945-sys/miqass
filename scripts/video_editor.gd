@@ -3,6 +3,11 @@ extends Control
 
 const Stage := preload("res://scripts/stage.gd")
 const Timeline := preload("res://scripts/timeline.gd")
+const Projects := preload("res://scripts/projects.gd")
+const CaptionsPanel := preload("res://scripts/captions_panel.gd")
+var project_id := ""
+var captions: Array = [] # {path, start, end, text, starts, tr} بزمن المصدر
+var cap_panel: Control
 const PREVIEW_FPS := 5.0
 const FPS := 30
 const TRANSITIONS := [["بدون", "x"], ["تلاشي", "contrast"], ["زووم", "zoom-in"], ["بياض", "zap"]]
@@ -26,7 +31,7 @@ var _shown := ""
 var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
-var _cat_ids := ["edit", "audio", "text", "sticker", "fx", "filters", "adjust", "ratio"]
+var _cat_ids := ["edit", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
 	if Media.plugin == null:
@@ -42,10 +47,11 @@ func _ready() -> void:
 	add_child(v)
 
 	var top := HBoxContainer.new()
-	top.add_child(UI.icon_button("arrow-right", main.go_home))
+	top.add_child(UI.icon_button("arrow-right", _leave))
 	var title := UI.label("تحرير الفيديو", 30)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
+	top.add_child(UI.icon_button("save", save_project.bind(true)))
 	top.add_child(UI.button("تصدير", _export, UI.ACCENT, "upload"))
 	v.add_child(top)
 
@@ -98,6 +104,7 @@ func _ready() -> void:
 	cats = UI.tabbar([
 		["scissors", "تعديل", _tab.bind("edit")],
 		["audio-lines", "الصوت", _tab.bind("audio")],
+		["captions", "نص آلي", _tab.bind("captions")],
 		["type", "النص", _tab.bind("text")],
 		["sticker", "ملصقات", _tab.bind("sticker")],
 		["aperture", "المؤثرات", _tab.bind("fx")],
@@ -107,7 +114,7 @@ func _ready() -> void:
 	# ثمانية أقسام تظهر كلها دون تمرير
 	cats.add_theme_constant_override("separation", 2)
 	for b in cats.get_children():
-		b.add_theme_font_size_override("font_size", 17)
+		b.add_theme_font_size_override("font_size", 15)
 		b.clip_text = true
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var st: StyleBoxFlat = b.get_theme_stylebox(state).duplicate()
@@ -121,6 +128,10 @@ func _ready() -> void:
 	if idx >= 0:
 		UI.select_tab(cats, idx)
 	_tab(first)
+	if project_id != "":
+		_load_project()
+		return
+	project_id = Projects.new_id()
 	await _import(source)
 	if not main.pending_template.is_empty() and not clips.is_empty():
 		stage.add_template(main.pending_template)
@@ -208,12 +219,18 @@ func _make_tab(tab: String) -> Control:
 				["mirror-rectangular", "عكس", _mirror],
 				["arrow-right", "تقديم", _move_left],
 				["arrow-left", "تأخير", _move_right],
-				["plus", "فيديو", func(): Media.pick("video", _import)]], 5))
+				["plus", "فيديو", func(): Media.pick("video", _import)],
+				["volume-x", "كتم", _mute],
+				["snowflake", "تجميد", _freeze]], 6))
 		"audio":
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
 				["trash", "إزالة الموسيقى", _remove_music]]))
 			box.add_child(UI.label("الصيغ المدعومة AAC و M4A", 20, UI.MUTED))
+		"captions":
+			cap_panel = CaptionsPanel.new()
+			cap_panel.editor = self
+			return cap_panel
 		"text":
 			return stage.text_tools(true)
 		"sticker":
@@ -248,13 +265,13 @@ func _make_tab(tab: String) -> Control:
 		"speed":
 			var list := []
 			for sp in [0.3, 0.5, 1.0, 1.5, 2.0, 4.0]:
-				list.append(["%sx" % sp, _set_clip.bind("speed", sp)])
+				list.append(["%sx" % sp, _set_clip.bind("speed", sp), "gauge"])
 			box.add_child(UI.strip(list))
 			box.add_child(UI.label("تغيير السرعة يكتم صوت المقطع", 20, UI.MUTED))
 		_:
 			var list := []
-			for r in [["9:16", Vector2i(720, 1280)], ["1:1", Vector2i(720, 720)], ["16:9", Vector2i(1280, 720)]]:
-				list.append([r[0], _ratio.bind(r[1])])
+			for r in [["9:16", Vector2i(720, 1280), "rectangle-vertical"], ["1:1", Vector2i(720, 720), "square"], ["16:9", Vector2i(1280, 720), "rectangle-horizontal"]]:
+				list.append([r[0], _ratio.bind(r[1]), r[2]])
 			box.add_child(UI.strip(list))
 			var blur_bg := CheckButton.new()
 			blur_bg.text = "خلفية مموهة"
@@ -309,6 +326,15 @@ func _redo_step() -> void:
 func _import(path: String) -> void:
 	busy = true
 	_set_playing(false)
+	if Media.plugin.has_method("importCopy"):
+		var wait := UI.loading("ننسخ الفيديو", false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute("user://media")
+		var local := ProjectSettings.globalize_path("user://media/%d.mp4" % Time.get_ticks_usec())
+		if Media.plugin.importCopy(path, local):
+			path = local
+		wait.queue_free()
 	var meta = JSON.parse_string(Media.plugin.probe(path))
 	if not (meta is Dictionary) or float(meta.get("duration", 0)) <= 0:
 		busy = false
@@ -335,7 +361,7 @@ func _import(path: String) -> void:
 	busy = false
 	if ok:
 		_snap()
-		clips.append({"path": path, "in": 0.0, "out": dur, "speed": 1.0, "frames": frames, "fx": 0, "trans": 0, "flip": false})
+		clips.append({"path": path, "in": 0.0, "out": dur, "speed": 1.0, "frames": frames, "fx": 0, "trans": 0, "flip": false, "mute": false, "freeze": false})
 		if clips.size() == 1:
 			_fit_canvas(frames[0])
 		_rebuild()
@@ -380,10 +406,21 @@ func _rebuild() -> void:
 	_seek(minf(time, _total()))
 	timeline.set_time.call_deferred(minf(time, _total()))
 
+func _source_time(c: Dictionary, local: float) -> float:
+	return c["in"] if c.get("freeze", false) else c["in"] + local * c["speed"]
+
+func _caption_at(path: String, src: float) -> Dictionary:
+	for cap in captions:
+		if cap.path == path and src >= cap.start - 0.05 and src <= cap.end + 0.35:
+			return cap
+	return {}
+
 func _apply_clip(i: int, local: float) -> void:
 	var c: Dictionary = clips[i]
 	stage.set_param("fx", c["fx"])
 	stage.media.flip_h = c["flip"]
+	var at_src := _source_time(c, local)
+	stage.captions.show_line(_caption_at(c["path"], at_src), at_src)
 	var k := clampf(local / 0.5, 0.0, 1.0)
 	stage.zoom = 1.0
 	var tint := 1.0
@@ -418,7 +455,7 @@ func _seek(t: float, from_user := false) -> void:
 		return
 	var c: Dictionary = clips[at[0]]
 	_apply_clip(at[0], at[1])
-	var src: float = c["in"] + at[1] * c["speed"]
+	var src := _source_time(c, at[1])
 	var frames: Array = c["frames"]
 	_show_texture(frames[clampi(int(src * PREVIEW_FPS), 0, frames.size() - 1)])
 	stage.set_time(t)
@@ -486,6 +523,137 @@ func _mirror() -> void:
 	if i >= 0:
 		_set_clip("flip", not clips[i]["flip"])
 
+func _mute() -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		var on: bool = not clips[i].get("mute", false)
+		_set_clip("mute", on)
+		UI.toast("المقطع مكتوم في التصدير" if on else "عاد صوت المقطع")
+
+## يضيف ثانيتين من اللقطة الحالية ثابتة
+func _freeze() -> void:
+	var at := _locate(time)
+	if at[0] < 0:
+		return
+	_snap()
+	var still: Dictionary = clips[at[0]].duplicate()
+	still["in"] = _source_time(still, at[1])
+	still["out"] = still["in"] + 2.0
+	still["speed"] = 1.0
+	still["freeze"] = true
+	clips.insert(at[0] + 1, still)
+	_rebuild()
+
+# ---------- النص الآلي ----------
+
+func make_captions(lang: String) -> void:
+	if busy or clips.is_empty():
+		return
+	busy = true
+	_set_playing(false)
+	var paths := []
+	for c in clips:
+		if not paths.has(c["path"]):
+			paths.append(c["path"])
+	var ld := UI.loading("نكتب الكلام", false)
+	var found := []
+	var error := ""
+	for i in paths.size():
+		if not Media.plugin.speechTranscribe(ProjectSettings.globalize_path(Speech.dir(lang)), paths[i]):
+			error = "هناك عملية جارية"
+			break
+		var r: Array = await Speech.wait(func(p): ld.set_progress((i + p) / paths.size()))
+		if not r[0]:
+			error = str(r[1])
+			break
+		found.append_array(Speech.group(paths[i], JSON.parse_string(r[1])))
+	ld.queue_free()
+	busy = false
+	if not found.is_empty():
+		captions = found
+		cap_panel.refill()
+		_seek(found[0].start)
+		UI.toast("تمت كتابة %d سطر" % found.size())
+	else:
+		UI.toast("تعذّر: " + error if error != "" else "لم يُعثر على كلام")
+
+func translate_captions(from: String, to: String) -> void:
+	if busy:
+		return
+	if captions.is_empty():
+		UI.toast("حوّل الكلام إلى نص أولاً")
+		return
+	if not Speech.supported():
+		return
+	if from == to:
+		UI.toast("اختر لغة مختلفة")
+		return
+	busy = true
+	var lines := []
+	for cap in captions:
+		lines.append(cap.text)
+	var ld := UI.loading("نترجم", false)
+	Media.plugin.speechTranslate(from, to, JSON.stringify(lines))
+	var r: Array = await Speech.wait(func(p): ld.set_progress(p, "أول مرة تحتاج إنترنت"))
+	ld.queue_free()
+	busy = false
+	if r[0]:
+		var out: Array = JSON.parse_string(r[1])
+		for i in mini(out.size(), captions.size()):
+			captions[i].tr = out[i]
+		refresh_caption()
+	else:
+		UI.toast("تعذّرت الترجمة: " + str(r[1]))
+
+func clear_translation() -> void:
+	for cap in captions:
+		cap.tr = ""
+	refresh_caption()
+
+func clear_captions() -> void:
+	captions = []
+	cap_panel.refill()
+	refresh_caption()
+
+func caption_style(i: int) -> void:
+	stage.captions.style = i
+	refresh_caption()
+
+func refresh_caption() -> void:
+	if not clips.is_empty():
+		_seek(time)
+
+# ---------- الحفظ ----------
+
+func save_project(notify := false) -> void:
+	if clips.is_empty() or busy:
+		return
+	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music,
+		"caption_style": stage.captions.style, "stage": Projects.stage_data(stage)}
+	var thumb := Image.load_from_file(clips[0]["frames"][0])
+	var ok := Projects.write(project_id, data, thumb)
+	if notify:
+		UI.toast("حُفظ المشروع ✓" if ok else "تعذّر الحفظ")
+
+func _leave() -> void:
+	save_project()
+	main.go_home()
+
+func _load_project() -> void:
+	var data := Projects.read(project_id)
+	clips = data.get("clips", [])
+	for c in clips:
+		for k in ["fx", "trans"]:
+			c[k] = int(c[k])
+	captions = data.get("captions", [])
+	music = data.get("music", "")
+	stage.captions.style = int(data.get("caption_style", 0))
+	var st: Dictionary = data.get("stage", {})
+	var size_px: Array = st.get("canvas", [720, 1280])
+	_ratio(Vector2i(int(size_px[0]), int(size_px[1])))
+	Projects.apply_stage(stage, st)
+	_rebuild()
+
 func _set_clip(key: String, value) -> void:
 	var at := _locate(time)
 	if at[0] >= 0:
@@ -515,7 +683,7 @@ func _export() -> void:
 		var at := _locate(t)
 		var c: Dictionary = clips[at[0]]
 		_apply_clip(at[0], at[1])
-		if Media.plugin.frame(c["path"], int((c["in"] + at[1] * c["speed"]) * 1000.0), maxi(size_px.x, size_px.y), src_file):
+		if Media.plugin.frame(c["path"], int(_source_time(c, at[1]) * 1000.0), maxi(size_px.x, size_px.y), src_file):
 			_shown = ""
 			_show_texture(src_file)
 		stage.set_time(t)
@@ -526,7 +694,7 @@ func _export() -> void:
 			break
 	var segments := []
 	for c in clips:
-		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"]})
+		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"], "mute": c.get("mute", false) or c.get("freeze", false)})
 	var cancelled := ld.cancelled
 	ld.set_progress(1.0, "دمج الصوت")
 	await get_tree().process_frame

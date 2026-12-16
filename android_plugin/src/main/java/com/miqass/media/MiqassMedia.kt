@@ -189,7 +189,7 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
                 val s = segments.getJSONObject(i)
                 val from = (s.getDouble("in") * 1e6).toLong()
                 val to = (s.getDouble("out") * 1e6).toLong()
-                if (s.getDouble("speed") == 1.0) parts.add(Part(s.getString("path"), from, to, at))
+                if (s.getDouble("speed") == 1.0 && !s.optBoolean("mute")) parts.add(Part(s.getString("path"), from, to, at))
                 at += ((to - from) / s.getDouble("speed")).toLong()
             }
         }
@@ -259,6 +259,29 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         ctx.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
         true
     } catch (e: Exception) { false }
+
+    @UsedByGodot
+    fun speechStatus(): String = MiqassSpeech.status()
+
+    @UsedByGodot
+    fun speechUnzip(zip: String, dir: String): Boolean = MiqassSpeech.unzip(zip, dir)
+
+    @UsedByGodot
+    fun speechTranscribe(model: String, path: String): Boolean = MiqassSpeech.transcribe(ctx, model, path)
+
+    @UsedByGodot
+    fun speechTranslate(from: String, to: String, lines: String): Boolean = MiqassSpeech.translate(from, to, lines)
+
+    @UsedByGodot
+    fun speechHasTranslation(lang: String): Boolean = MiqassSpeech.hasTranslation(lang)
+
+    /** ينسخ الملف المختار إلى مجلد التطبيق حتى يبقى المشروع المحفوظ صالحاً بعد الإغلاق */
+    @UsedByGodot
+    fun importCopy(path: String, out: String): Boolean = try {
+        val input = if (path.startsWith("content://")) ctx.contentResolver.openInputStream(Uri.parse(path))!! else File(path).inputStream()
+        input.use { from -> File(out).outputStream().use { from.copyTo(it) } }
+        true
+    } catch (e: Exception) { File(out).delete(); false }
 
     @UsedByGodot
     fun aiRemoveBg(model: String, img: String, outMask: String): Boolean = try {

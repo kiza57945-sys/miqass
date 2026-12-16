@@ -13,6 +13,8 @@ android {
 dependencies {
     compileOnly("org.godotengine:godot:4.6.0.stable")
     compileOnly("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
+    compileOnly("com.alphacephei:vosk-android:0.3.47")
+    compileOnly("com.google.mlkit:translate:17.0.3")
 }
 tasks.register<Copy>("install") {
     dependsOn("assembleRelease")

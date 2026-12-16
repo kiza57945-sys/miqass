@@ -1,6 +1,8 @@
 extends Control
 
 const Stage := preload("res://scripts/stage.gd")
+const Projects := preload("res://scripts/projects.gd")
+var project_id := ""
 var main: Control
 var source := ""
 var start_tab := ""
@@ -23,7 +25,11 @@ var panel := VBoxContainer.new()
 var _last_brush := 0
 
 func _ready() -> void:
-	img = Media.load_image(source)
+	if project_id == "":
+		project_id = Projects.new_id()
+		img = Media.load_image(source)
+	else:
+		img = Media.load_image("%s/%s.source.png" % [Projects.DIR, project_id])
 	if img == null:
 		UI.toast("الصيغ المدعومة: PNG و JPG و WEBP")
 		main.go_home.call_deferred()
@@ -39,8 +45,9 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 6)
 	add_child(v)
 	var top := HBoxContainer.new()
-	top.add_child(UI.icon_button("arrow-right", main.go_home))
-	var title := UI.label("تعديل الصورة", 28)
+	top.add_child(UI.icon_button("arrow-right", _leave))
+	var title := UI.label("تعديل الصورة", 24)
+	title.clip_text = true
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	top.add_child(UI.icon_button("undo-2", _undo))
@@ -48,6 +55,7 @@ func _ready() -> void:
 	compare.button_down.connect(before_view.show)
 	compare.button_up.connect(before_view.hide)
 	top.add_child(compare)
+	top.add_child(UI.icon_button("save", save_project.bind(true)))
 	top.add_child(UI.button("تصدير", _export, UI.ACCENT, "download"))
 	v.add_child(top)
 	v.add_child(stage)
@@ -89,9 +97,27 @@ func _ready() -> void:
 	AI.progress.connect(_on_ai_progress)
 	AI.finished.connect(func(_i, _ok): _fill_ai())
 	_show_image()
+	var data := Projects.read(project_id)
+	if not data.is_empty():
+		Projects.apply_stage(stage, data.get("stage", {}))
 	var first := start_tab if _ids.has(start_tab) else "adjust"
 	UI.select_tab(tabs, _ids.find(first))
 	_tab(first)
+
+func save_project(notify := false) -> void:
+	if img == null or _busy:
+		return
+	DirAccess.make_dir_recursive_absolute(Projects.DIR)
+	var ok := img.save_png("%s/%s.source.png" % [Projects.DIR, project_id]) == OK
+	ok = ok and Projects.write(project_id, {"kind": "photo", "stage": Projects.stage_data(stage)}, img)
+	if notify:
+		UI.toast("حُفظ المشروع ✓" if ok else "تعذّر الحفظ")
+
+func _leave() -> void:
+	# لا نحفظ صورة لم يُعدَّل عليها شيء
+	if not undo.is_empty() or not stage.items.is_empty() or FileAccess.file_exists("%s/%s.json" % [Projects.DIR, project_id]):
+		save_project()
+	main.go_home()
 
 func _draw() -> void:
 	UI.backdrop(self, size)
@@ -129,12 +155,12 @@ func _make_tab(tab: String) -> Control:
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(hint)
 	elif tab == "crop":
-		box.add_child(UI.strip([["تدوير", _rotate, "rotate-cw"], ["عكس", _flip, "mirror-rectangular"], ["1:1", _crop.bind(1.0)],
-			["9:16", _crop.bind(9.0 / 16.0)], ["16:9", _crop.bind(16.0 / 9.0)], ["4:5", _crop.bind(0.8)]]))
+		box.add_child(UI.strip([["تدوير", _rotate, "rotate-cw"], ["عكس", _flip, "mirror-rectangular"], ["1:1", _crop.bind(1.0), "square"],
+			["9:16", _crop.bind(9.0 / 16.0), "rectangle-vertical"], ["16:9", _crop.bind(16.0 / 9.0), "rectangle-horizontal"], ["4:5", _crop.bind(0.8), "rectangle-vertical"]]))
 	else:
 		var list := []
 		for i in Stage.FX_NAMES.size():
-			list.append([Stage.FX_NAMES[i], stage.set_param.bind("fx", i)])
+			list.append([Stage.FX_NAMES[i], stage.set_param.bind("fx", i), "aperture"])
 		box.add_child(UI.strip(list))
 		box.add_child(stage.look_tools())
 	return box

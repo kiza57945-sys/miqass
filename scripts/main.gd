@@ -64,10 +64,11 @@ func go_home() -> void:
 	h.main = self
 	show_screen(h)
 
-func open_editor(kind: String, path: String, tab := "") -> void:
+func open_editor(kind: String, path: String, tab := "", project := "") -> void:
 	var file := "photo_editor" if kind == "photo" else "video_editor"
 	var e: Control = load("res://scripts/%s.gd" % file).new()
 	e.main = self
 	e.source = path
 	e.start_tab = tab
+	e.project_id = project
 	show_screen(e)
