@@ -84,7 +84,7 @@ func _ready() -> void:
 	bar.add_child(right)
 	v.add_child(bar)
 
-	timeline.scrubbed.connect(func(t): _seek(t, true))
+	timeline.scrubbed.connect(func(t): _audio_key = ""; _seek(t, true))
 	timeline.add_pressed.connect(func(): Media.pick("video", _import))
 	timeline.drag_started.connect(func(): _set_playing(false))
 	v.add_child(timeline)
@@ -465,12 +465,44 @@ func _toggle_play() -> void:
 
 func _set_playing(on: bool) -> void:
 	playing = on
+	_stop_audio()
 	if play_btn:
 		play_btn.icon = UI.icon("pause" if on else "play")
 
 func _process(delta: float) -> void:
 	if playing and not busy and not clips.is_empty():
-		_seek(fmod(time + delta, _total()))
+		var next := fmod(time + delta, _total())
+		if next < time: # عاد إلى البداية
+			_audio_key = ""
+		_seek(next)
+		_sync_audio()
+
+var _audio_key := ""
+
+## يشغّل صوت المقطع الحالي، أو الموسيقى إن وجدت (مثل ملف التصدير)
+func _sync_audio() -> void:
+	if not Media.plugin.has_method("audioPlay"):
+		return
+	var at := _locate(time)
+	var c: Dictionary = clips[at[0]]
+	var key: String = music if music != "" else "%d|%s|%s" % [at[0], c["path"], c.get("mute", false)]
+	if key == _audio_key:
+		return
+	_audio_key = key
+	if music != "":
+		Media.plugin.audioPlay(music, int(time * 1000.0))
+	elif c["speed"] == 1.0 and not c.get("mute", false) and not c.get("freeze", false):
+		Media.plugin.audioPlay(c["path"], int(_source_time(c, at[1]) * 1000.0))
+	else:
+		Media.plugin.audioStop()
+
+func _stop_audio() -> void:
+	_audio_key = ""
+	if Media.plugin and Media.plugin.has_method("audioStop"):
+		Media.plugin.audioStop()
+
+func _exit_tree() -> void:
+	_stop_audio()
 
 func _split() -> void:
 	var at := _locate(time)

@@ -260,6 +260,36 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         true
     } catch (e: Exception) { false }
 
+    private var player: MediaPlayer? = null
+    private var playerPath = ""
+
+    /** صوت المعاينة: يبدأ الملف من الموضع المطلوب */
+    @UsedByGodot
+    @Synchronized
+    fun audioPlay(path: String, ms: Int): Boolean = try {
+        if (path != playerPath || player == null) {
+            player?.release()
+            player = null
+            playerPath = ""
+            val p = MediaPlayer()
+            if (path.startsWith("content://")) p.setDataSource(ctx, Uri.parse(path)) else p.setDataSource(path)
+            p.prepare()
+            player = p
+            playerPath = path
+        }
+        player!!.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
+        player!!.start()
+        true
+    } catch (e: Exception) { false }
+
+    @UsedByGodot
+    @Synchronized
+    fun audioStop() {
+        try { if (player?.isPlaying == true) player?.pause() } catch (_: Exception) {}
+    }
+
+    override fun onMainPause() = audioStop()
+
     @UsedByGodot
     fun speechStatus(): String = MiqassSpeech.status()
 
