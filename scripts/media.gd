@@ -30,7 +30,48 @@ func load_image(path: String) -> Image:
 	if err != OK:
 		return null
 	img.convert(Image.FORMAT_RGBA8)
+	if bytes[0] == 0xFF:
+		_orient(img, _exif_orientation(bytes))
 	return img
+
+## صور الكاميرا تحفظ اتجاهها في EXIF، وبدون تطبيقه تظهر مقلوبة أو نائمة
+func _exif_orientation(b: PackedByteArray) -> int:
+	var i := 2
+	while i + 4 <= b.size() and b[i] == 0xFF:
+		var marker := b[i + 1]
+		var length := (b[i + 2] << 8) | b[i + 3]
+		if marker == 0xDA:
+			break
+		if marker == 0xE1 and i + 18 <= b.size() and b.slice(i + 4, i + 8).get_string_from_ascii() == "Exif":
+			var tiff: int = i + 10
+			var le := b[tiff] == 0x49
+			var u16 := func(o: int) -> int:
+				if o < 0 or o + 2 > b.size():
+					return 0
+				return b[o] | (b[o + 1] << 8) if le else (b[o] << 8) | b[o + 1]
+			var first: int = u16.call(tiff + 4) | (u16.call(tiff + 6) << 16) if le else (u16.call(tiff + 4) << 16) | u16.call(tiff + 6)
+			var ifd: int = tiff + first
+			for n in u16.call(ifd):
+				var entry: int = ifd + 2 + int(n) * 12
+				if u16.call(entry) == 0x0112:
+					return u16.call(entry + 8)
+			break
+		i += 2 + length
+	return 1
+
+func _orient(img: Image, o: int) -> void:
+	match o:
+		2: img.flip_x()
+		3: img.rotate_180()
+		4: img.flip_y()
+		5:
+			img.rotate_90(CLOCKWISE)
+			img.flip_x()
+		6: img.rotate_90(CLOCKWISE)
+		7:
+			img.rotate_90(COUNTERCLOCKWISE)
+			img.flip_x()
+		8: img.rotate_90(COUNTERCLOCKWISE)
 
 func save_photo(img: Image) -> void:
 	var tmp := "user://miqass_%d.png" % int(Time.get_unix_time_from_system())

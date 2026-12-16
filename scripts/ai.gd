@@ -5,7 +5,7 @@ extends Node
 const MODELS := {
 	"bg": {"name": "حذف الخلفية", "file": "u2netp.onnx", "mb": 5,
 		"url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"},
-	"erase": {"name": "الممحاة الذكية", "file": "lama_fp32.onnx", "mb": 208,
+	"erase": {"name": "الممحاة الدقيقة", "file": "lama_fp32.onnx", "mb": 208,
 		"url": "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"},
 }
 

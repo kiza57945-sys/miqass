@@ -78,7 +78,7 @@ func _ready() -> void:
 	await _wait(0.6)
 	await _save("9_photo")
 
-	# ── اختبار الذكاء الاصطناعي والمسح النيون ──
+	# ── اختبار المسح وإزالة العناصر ──
 	var obj := Image.create(720, 960, false, Image.FORMAT_RGBA8)
 	for y in 960:
 		obj.fill_rect(Rect2i(0, y, 720, 1), Color("0e2a5a").lerp(Color("2a7fbf"), y / 960.0))
@@ -92,11 +92,11 @@ func _ready() -> void:
 	await _wait(1.0)
 	pe = main.screen
 	pe.radius = 22
-	pe._set_mode(4)
+	pe._set_mode(1)
 	for i in 12:
 		pe._brush(Vector2(120 + i * 9, 770 + i * 3))
 	await _wait(0.3)
-	await _save("10_neon_erase")
+	await _save("10_erase")
 	pe._set_mode(3)
 	for i in 14:
 		pe._brush(Vector2(330 + i * 6, 470 + i * 4))

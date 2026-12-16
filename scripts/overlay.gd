@@ -4,7 +4,6 @@ extends Node2D
 ## زخرفات: خط + ألوان + رموز جانبية متحركة + خط زخرفي سفلي + حركة افتراضية
 const DECOS := [
 	{"n": "Royal", "lang": "en", "sample": "Royal", "font": "deco_cinzel", "color": Color("ffd24a"), "outline": Color("2b1a00"), "os": 10, "orn": ["✦", "✦"], "flourish": true, "anim": 11, "size": 70},
-	{"n": "Neon", "lang": "en", "sample": "Neon", "font": "deco_monoton", "color": Color("ffc629"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 8, "size": 64, "glow": true},
 	{"n": "Script", "lang": "en", "sample": "Script", "font": "deco_pacifico", "color": Color("ffffff"), "outline": Color("000000"), "os": 8, "orn": ["", ""], "flourish": true, "anim": 9, "size": 78},
 	{"n": "Impact", "lang": "en", "sample": "IMPACT", "font": "deco_bebas", "color": Color("fff200"), "outline": Color("000000"), "os": 16, "orn": ["▶", "◀"], "flourish": false, "anim": 3, "size": 100},
 	{"n": "Classic", "lang": "en", "sample": "Classic", "font": "deco_lobster", "color": Color("ffffff"), "outline": Color("7a4a00"), "os": 12, "orn": ["❝", "❞"], "flourish": false, "anim": 12, "size": 78},
@@ -49,20 +48,16 @@ func _settings(d: Dictionary, size: int, font: Font, tint: Color) -> LabelSettin
 	ls.font_color = tint
 	ls.outline_color = d["outline"]
 	ls.outline_size = d["os"]
-	if d.get("glow", false):
-		ls.shadow_color = Color(tint, 0.75)
-		ls.shadow_size = 26
-		ls.shadow_offset = Vector2.ZERO
-	else:
-		ls.shadow_color = Color(0, 0, 0, 0.55)
-		ls.shadow_size = 6
-		ls.shadow_offset = Vector2(5, 7)
+	ls.shadow_color = Color(0, 0, 0, 0.55)
+	ls.shadow_size = 6
+	ls.shadow_offset = Vector2(5, 7)
 	return ls
 
 func refresh() -> void:
 	if body:
 		body.queue_free()
 	body = Control.new()
+	body.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	orn_l = null
 	orn_r = null
 	label = null

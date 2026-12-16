@@ -89,7 +89,7 @@ func _ready() -> void:
 	inner.add_theme_constant_override("separation", 6)
 	sheet.add_child(inner)
 	cats = UI.tabbar([
-		["wand-sparkles", "التأثيرات", _tab.bind("fx")],
+		["aperture", "التأثيرات", _tab.bind("fx")],
 		["arrow-left-right", "الانتقالات", _tab.bind("trans")],
 		["type", "النصوص", _tab.bind("text")],
 		["sticker", "ملصقات", _tab.bind("sticker")],
@@ -121,7 +121,7 @@ func _ready() -> void:
 	_import(source)
 
 func _draw() -> void:
-	UI.backdrop(self, size, 0.0)
+	UI.backdrop(self, size)
 
 # ---------- التبويبات ----------
 
@@ -302,7 +302,22 @@ func _import(path: String) -> void:
 	if ok:
 		_snap()
 		clips.append({"path": path, "in": 0.0, "out": dur, "speed": 1.0, "frames": frames, "fx": 0, "trans": 0})
+		if clips.size() == 1:
+			_fit_canvas(frames[0])
 		_rebuild()
+
+## يختار مقاس اللوحة الأقرب لشكل الفيديو حتى يظهر دون فراغات كبيرة
+func _fit_canvas(file: String) -> void:
+	var first := Image.load_from_file(file)
+	if first == null:
+		return
+	var a := float(first.get_width()) / first.get_height()
+	if a > 1.3:
+		_ratio(Vector2i(1280, 720))
+	elif a > 0.8:
+		_ratio(Vector2i(720, 720))
+	else:
+		_ratio(Vector2i(720, 1280))
 
 # ---------- المقاطع والزمن ----------
 

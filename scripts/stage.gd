@@ -15,7 +15,7 @@ const PRESETS := {
 	"قديم": [0.05, 0.85, 0.5, 0.6, 0.7],
 }
 const PRESET_PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette"]
-const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "نيون", "اهتزاز", "نبض", "فيلم قديم"]
+const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "اهتزاز", "نبض", "فيلم قديم"]
 
 var vp := SubViewport.new()
 var back := ColorRect.new()
@@ -31,6 +31,10 @@ var brush_cb := Callable()
 var _drag := false
 
 func _init() -> void:
+	# اللوحة دائماً من اليسار لليمين، وإلا عكست الواجهة العربية موضع الصورة وأزاحتها
+	layout_direction = Control.LAYOUT_DIRECTION_LTR
+	back.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	media.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	vp.size = Vector2i(720, 1280)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	back.color = Color.BLACK
@@ -52,7 +56,9 @@ func _init() -> void:
 
 func set_canvas(s: Vector2i) -> void:
 	vp.size = s
+	back.position = Vector2.ZERO
 	back.size = s
+	media.position = Vector2.ZERO
 	media.size = s
 	media.pivot_offset = Vector2(s) / 2
 

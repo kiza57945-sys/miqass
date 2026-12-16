@@ -1,5 +1,5 @@
 extends Node
-## التصميم الموحد: أسود وأصفر ملكي، وأيقونات Lucide، ونافذة التحميل
+## التصميم الموحد: أسود وأصفر، وأيقونات Lucide، ونافذة التحميل
 
 const BG := Color("070708")
 const BG2 := Color("17130a")
@@ -26,13 +26,14 @@ const TOOL_ICONS := ["brain", "scan-line", "rotate-ccw", "zap", "scissors", "ima
 	"download", "upload", "sliders-horizontal", "eraser", "type", "crop", "sparkles", "sticker", "play",
 	"pause", "rotate-cw", "mirror-rectangular", "audio-lines", "trash", "gauge", "ratio", "wand-sparkles",
 	"copy", "layers", "clapperboard", "film", "timer", "check", "x", "palette", "arrow-left-right",
-	"zoom-in", "contrast", "crown"]
-const DECO_FONTS := ["deco_cinzel", "deco_monoton", "deco_pacifico", "deco_bebas", "deco_lobster",
+	"zoom-in", "contrast", "crown", "aperture", "lasso-select", "sticker"]
+const DECO_FONTS := ["deco_cinzel", "deco_pacifico", "deco_bebas", "deco_lobster",
 	"deco_aref", "deco_lalezar", "deco_reem", "deco_rakkas", "deco_marhey"]
 const SWATCHES := [Color("ffffff"), Color("ffc629"), Color("ff5c5c"), Color("5cffb0"),
 	Color("5cc8ff"), Color("b57cff"), Color("ff2bd6"), Color("111111")]
 
 var theme: Theme
+var logo: Texture2D = preload("res://icon.svg")
 var font: FontFile = preload("res://fonts/ui.ttf")
 var font_black: FontFile = preload("res://fonts/ui_black.ttf")
 var symbols: FontFile = preload("res://fonts/main.ttf")
@@ -93,15 +94,9 @@ func all_icon_paths() -> Array:
 		out.append("res://icons/%s.svg" % n)
 	return out
 
-## الخلفية: أسود مع توهج ذهبي هادئ
-func backdrop(ci: CanvasItem, size: Vector2, t: float) -> void:
-	ci.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]),
-		PackedColorArray([BG, BG, BG2, BG2]))
-	for i in 3:
-		var p := Vector2(size.x * (0.1 + 0.4 * i) + sin(t * 0.5 + i * 2.0) * 70.0,
-			size.y * (0.15 + 0.3 * i) + cos(t * 0.4 + i) * 60.0)
-		for r in range(6, 0, -1):
-			ci.draw_circle(p, r * 40.0, Color(GOLD, 0.014))
+## خلفية سادة
+func backdrop(ci: CanvasItem, size: Vector2) -> void:
+	ci.draw_rect(Rect2(Vector2.ZERO, size), BG)
 
 func box(c: Color, radius := 22, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -120,9 +115,6 @@ func button(text: String, cb: Callable, color := CARD, icon_name := "") -> Butto
 	b.custom_minimum_size = Vector2(88 if text == "" else (170 if icon_name != "" else 100), 76)
 	var gold := color == ACCENT
 	var n := box(color, 22) if gold else box(color, 22, Color(GOLD, 0.22), 1)
-	if gold:
-		n.shadow_color = Color(GOLD, 0.3)
-		n.shadow_size = 14
 	b.add_theme_stylebox_override("normal", n)
 	b.add_theme_stylebox_override("hover", box(color.lightened(0.1), 22, Color(GOLD, 0.4), 0 if gold else 1))
 	b.add_theme_stylebox_override("pressed", box(color.darkened(0.25), 22))
@@ -289,8 +281,9 @@ func toast(text: String) -> void:
 	l.add_theme_stylebox_override("normal", box(Color(0, 0, 0, 0.9), 20, GOLD, 1))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.z_index = 200
-	get_tree().root.add_child(l)
 	var vp := get_viewport().get_visible_rect().size
+	l.custom_minimum_size.x = vp.x - 80
+	get_tree().root.add_child(l)
 	l.size = Vector2(vp.x - 80, 0)
 	l.position = Vector2(40, vp.y * 0.12)
 	var tw := l.create_tween()
@@ -298,7 +291,7 @@ func toast(text: String) -> void:
 	tw.tween_property(l, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(l.queue_free)
 
-## نافذة تحميل بمقص، تتقدم مع العمل الفعلي
+## نافذة تحميل، تتقدم مع العمل الفعلي
 func loading(title: String, cancel := true) -> Loader:
 	var l := Loader.new()
 	l.title = title
@@ -333,61 +326,18 @@ class Loader extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var t := Time.get_ticks_msec() / 1000.0
-		UI.backdrop(self, size, t)
-		var c := Vector2(size.x / 2, size.y * 0.42)
-		UI.draw_scissors(self, c, t, progress)
-		_center(title, c.y + 190, 36, UI.GOLD)
-		_center("%d%%   %s" % [int(progress * 100), note], c.y + 245, 24, UI.MUTED)
+		UI.backdrop(self, size)
+		var c := Vector2(size.x / 2, size.y * 0.40)
+		UI.draw_logo(self, c, progress)
+		_center(title, c.y + 200, 30, UI.TEXT)
+		_center("%d%%   %s" % [int(progress * 100), note], c.y + 250, 22, UI.MUTED)
 
 	func _center(txt: String, y: float, fs: int, col: Color) -> void:
 		draw_string(UI.font, Vector2(0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 
-## مقص ذهبي متحرك يقص خطاً بطول نسبة التحميل، وتتساقط منه شظايا
-func draw_scissors(ci: CanvasItem, c: Vector2, t: float, progress: float) -> void:
-	var half := 240.0
-	var x := c.x - half + half * 2.0 * progress
-	var pivot := Vector2(x, c.y)
-	# الخط: المتبقي منقط، والمقصوص ذهبي متوهج
-	for i in 25:
-		var px := c.x - half + i * 20.0
-		if px > x + 10.0:
-			ci.draw_line(Vector2(px, c.y), Vector2(px + 10, c.y), Color(MUTED, 0.55), 3.0)
-	ci.draw_line(Vector2(c.x - half, c.y), Vector2(x, c.y), Color(GOLD, 0.25), 14.0, true)
-	ci.draw_line(Vector2(c.x - half, c.y), Vector2(x, c.y), GOLD, 5.0, true)
-	# شظايا تسقط من مكان القص
-	for i in 9:
-		var ph := fmod(t * 1.3 + i * 0.37, 1.0)
-		var sp := pivot + Vector2(-26.0 - i * 9.0 - ph * 30.0, 6.0 + ph * 90.0)
-		var a := (1.0 - ph) * 0.9
-		var rot := t * 3.0 + i
-		var d := Vector2(7, 3).rotated(rot)
-		ci.draw_colored_polygon(PackedVector2Array([sp + d, sp + d.orthogonal(), sp - d, sp - d.orthogonal()]), Color(GOLD_LIGHT if i % 2 == 0 else GOLD, a))
-	for r in range(5, 0, -1):
-		ci.draw_circle(pivot, r * 16.0, Color(GOLD, 0.03))
-	var open := 0.10 + 0.34 * (0.5 + 0.5 * sin(t * 8.0))
-	for side in [-1.0, 1.0]:
-		var rot: float = open * side
-		var blade := PackedVector2Array()
-		for q in [Vector2(-10, 0), Vector2(-10, -15), Vector2(38, -16), Vector2(150, -5), Vector2(176, 0)]:
-			blade.append(pivot + Vector2(q.x, q.y * side).rotated(rot))
-		var base := GOLD if side < 0 else Color("e0a300")
-		ci.draw_colored_polygon(blade, base)
-		# لمعة معدنية على ظهر النصل
-		var shine := PackedVector2Array()
-		for q in [Vector2(10, -13), Vector2(40, -14), Vector2(140, -5), Vector2(140, -8), Vector2(40, -11)]:
-			shine.append(pivot + Vector2(q.x, q.y * side).rotated(rot))
-		ci.draw_colored_polygon(shine, Color(GOLD_LIGHT, 0.85))
-		ci.draw_polyline(blade, Color(INK, 0.55), 1.5, true)
-		# الذراع والحلقة
-		var arm := pivot + Vector2(-70.0, 34.0 * -side).rotated(rot * 0.6)
-		ci.draw_line(pivot, arm, base, 15.0, true)
-		ci.draw_line(pivot, arm, Color(GOLD_LIGHT, 0.35), 4.0, true)
-		var ring := arm + Vector2(-26.0, 22.0 * -side)
-		ci.draw_arc(ring, 30.0, 0, TAU, 48, base, 12.0, true)
-		ci.draw_arc(ring, 30.0, PI * 1.1, PI * 1.7, 16, Color(GOLD_LIGHT, 0.9), 4.0, true)
-		ci.draw_arc(ring, 36.5, 0, TAU, 48, Color(INK, 0.5), 1.5, true)
-	# مسمار المحور
-	ci.draw_circle(pivot, 12.0, Color("8a6200"))
-	ci.draw_circle(pivot, 9.0, GOLD_LIGHT)
-	ci.draw_circle(pivot, 3.5, INK)
+## أيقونة التطبيق وتحتها خط تقدم رفيع
+func draw_logo(ci: CanvasItem, c: Vector2, progress: float) -> void:
+	ci.draw_texture_rect(logo, Rect2(c - Vector2(80, 80), Vector2(160, 160)), false)
+	var y := c.y + 124.0
+	ci.draw_rect(Rect2(c.x - 90, y, 180, 4), CARD2)
+	ci.draw_rect(Rect2(c.x - 90, y, 180.0 * clampf(progress, 0.0, 1.0), 4), TEXT)
