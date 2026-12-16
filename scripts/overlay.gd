@@ -1,23 +1,25 @@
 extends Node2D
 ## نص مزخرف أو ملصق أيقونة. الحركة دالة في الزمن حتى يطابق التصدير المعاينة
 
-const STYLES := [
-	["نيون", Color("ffffff"), Color("ff2bd6"), 14],
-	["ذهبي", Color("ffd86b"), Color("5a3200"), 12],
-	["ترند", Color("fff200"), Color("000000"), 18],
-	["ثلج", Color("e8fbff"), Color("2277ff"), 12],
-	["ناعم", Color("ffffff"), Color(0, 0, 0, 0), 0],
-	["ناري", Color("ff8a00"), Color("7a0000"), 16],
-	["سايبر", Color("00ffd5"), Color("2a0a5e"), 14],
-	["وردي", Color("ffd1ec"), Color("d6006f"), 14],
-	["أسود", Color("111111"), Color("ffffff"), 12],
+## زخرفات: خط + ألوان + رموز جانبية متحركة + خط زخرفي سفلي + حركة افتراضية
+const DECOS := [
+	{"n": "Royal", "lang": "en", "sample": "Royal", "font": "deco_cinzel", "color": Color("ffd24a"), "outline": Color("2b1a00"), "os": 10, "orn": ["✦", "✦"], "flourish": true, "anim": 11, "size": 70},
+	{"n": "Neon", "lang": "en", "sample": "Neon", "font": "deco_monoton", "color": Color("ffc629"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 8, "size": 64, "glow": true},
+	{"n": "Script", "lang": "en", "sample": "Script", "font": "deco_pacifico", "color": Color("ffffff"), "outline": Color("000000"), "os": 8, "orn": ["", ""], "flourish": true, "anim": 9, "size": 78},
+	{"n": "Impact", "lang": "en", "sample": "IMPACT", "font": "deco_bebas", "color": Color("fff200"), "outline": Color("000000"), "os": 16, "orn": ["▶", "◀"], "flourish": false, "anim": 3, "size": 100},
+	{"n": "Classic", "lang": "en", "sample": "Classic", "font": "deco_lobster", "color": Color("ffffff"), "outline": Color("7a4a00"), "os": 12, "orn": ["❝", "❞"], "flourish": false, "anim": 12, "size": 78},
+	{"n": "ملكي", "lang": "ar", "sample": "ملكي", "font": "deco_aref", "color": Color("ffd24a"), "outline": Color("2b1a00"), "os": 10, "orn": ["❖", "❖"], "flourish": true, "anim": 2, "size": 84},
+	{"n": "لالزار", "lang": "ar", "sample": "مقص", "font": "deco_lalezar", "color": Color("ffffff"), "outline": Color("b98500"), "os": 14, "orn": ["✦", "✦"], "flourish": false, "anim": 11, "size": 86},
+	{"n": "كوفي", "lang": "ar", "sample": "كوفي", "font": "deco_reem", "color": Color("ffc629"), "outline": Color("000000"), "os": 12, "orn": ["◆", "◆"], "flourish": true, "anim": 12, "size": 74},
+	{"n": "رقعة", "lang": "ar", "sample": "رقعة", "font": "deco_rakkas", "color": Color("ffffff"), "outline": Color("000000"), "os": 14, "orn": ["★", "★"], "flourish": false, "anim": 3, "size": 80},
+	{"n": "مرح", "lang": "ar", "sample": "مرح", "font": "deco_marhey", "color": Color("fff200"), "outline": Color("000000"), "os": 14, "orn": ["❀", "❀"], "flourish": false, "anim": 9, "size": 74},
 ]
-const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج"]
+const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج", "تلألؤ", "ظهور بتكبير", "انزلاق"]
 
-var text := "نص جديد"
+var text := "اكتب هنا"
 var icon_name := ""
 var style := 0
-var anim := 0
+var anim := 11
 var custom := false
 var color := Color.WHITE
 var base_pos := Vector2.ZERO
@@ -28,52 +30,111 @@ var length := 9999.0
 var selected := false
 var body: Control
 var label: Label
+var orn_l: Label
+var orn_r: Label
+var flourish := false
+var _tint := Color.WHITE
 
 func _ready() -> void:
 	refresh()
 
+func _settings(d: Dictionary, size: int, font: Font, tint: Color) -> LabelSettings:
+	var ls := LabelSettings.new()
+	ls.font = font
+	ls.font_size = size
+	ls.font_color = tint
+	ls.outline_color = d["outline"]
+	ls.outline_size = d["os"]
+	if d.get("glow", false):
+		ls.shadow_color = Color(tint, 0.75)
+		ls.shadow_size = 26
+		ls.shadow_offset = Vector2.ZERO
+	else:
+		ls.shadow_color = Color(0, 0, 0, 0.55)
+		ls.shadow_size = 6
+		ls.shadow_offset = Vector2(5, 7)
+	return ls
+
 func refresh() -> void:
 	if body:
 		body.queue_free()
-	var s: Array = STYLES[style]
-	var tint: Color = color if custom else s[1]
+	body = Control.new()
+	orn_l = null
+	orn_r = null
+	label = null
+	flourish = false
+	var d: Dictionary = DECOS[style]
+	_tint = color if custom else d["color"]
 	if icon_name != "":
+		_tint = color if custom else UI.GOLD
 		var t := TextureRect.new()
 		t.texture = UI.icon(icon_name)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t.custom_minimum_size = Vector2(160, 160)
 		t.size = Vector2(160, 160)
-		t.modulate = tint
-		body = t
-		label = null
+		t.modulate = _tint
+		body.size = t.size
+		body.add_child(t)
 	else:
-		var l := Label.new()
-		var ls := LabelSettings.new()
-		ls.font = UI.font
-		ls.font_size = 72
-		ls.font_color = tint
-		ls.outline_color = s[2]
-		ls.outline_size = s[3]
-		ls.shadow_color = Color(s[2], 0.6) if style == 0 else Color(0, 0, 0, 0.55)
-		ls.shadow_size = 24 if style == 0 else 6
-		ls.shadow_offset = Vector2.ZERO if style == 0 else Vector2(5, 7)
-		l.label_settings = ls
-		l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
-		l.text = text
-		l.reset_size()
-		body = l
-		label = l
+		label = Label.new()
+		label.label_settings = _settings(d, d["size"], UI.fonts[d["font"]], _tint)
+		label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+		label.text = text
+		label.reset_size()
+		var gap := 20.0
+		var w := label.size.x
+		var h := label.size.y
+		var orn: Array = d["orn"]
+		var os := int(d["size"] * 0.7)
+		var od := d.duplicate()
+		od["os"] = int(d["os"] * 0.6)
+		if orn[0] != "":
+			orn_l = _orn(orn[0], od, os)
+			w += orn_l.size.x + gap
+			h = maxf(h, orn_l.size.y)
+		if orn[1] != "":
+			orn_r = _orn(orn[1], od, os)
+			w += orn_r.size.x + gap
+			h = maxf(h, orn_r.size.y)
+		var x := 0.0
+		if orn_l:
+			orn_l.position = Vector2(x, (h - orn_l.size.y) / 2.0)
+			x += orn_l.size.x + gap
+		label.position = Vector2(x, (h - label.size.y) / 2.0)
+		x += label.size.x + gap
+		if orn_r:
+			orn_r.position = Vector2(x, (h - orn_r.size.y) / 2.0)
+		flourish = d["flourish"]
+		body.size = Vector2(w, h + (30.0 if flourish else 0.0))
+		for n in [orn_l, label, orn_r]:
+			if n:
+				body.add_child(n)
 	add_child(body)
 	body.position = -body.size / 2
 	queue_redraw()
+
+func _orn(glyph: String, d: Dictionary, size: int) -> Label:
+	var l := Label.new()
+	l.label_settings = _settings(d, size, UI.symbols, _tint)
+	l.text = glyph
+	l.reset_size()
+	l.pivot_offset = l.size / 2.0
+	return l
 
 func half_size() -> Vector2:
 	return body.size * base_scale / 2 if body else Vector2(50, 50)
 
 func _draw() -> void:
-	if selected and body:
-		draw_rect(Rect2(-body.size / 2 - Vector2(12, 12), body.size + Vector2(24, 24)), UI.ACCENT, false, 4.0)
+	if body == null:
+		return
+	if flourish:
+		var y := body.position.y + body.size.y - 12.0
+		var w := body.size.x * 0.42
+		draw_line(Vector2(-w, y), Vector2(-16, y), _tint, 4.0, true)
+		draw_line(Vector2(16, y), Vector2(w, y), _tint, 4.0, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(0, y - 9), Vector2(9, y), Vector2(0, y + 9), Vector2(-9, y)]), _tint)
+	if selected:
+		draw_rect(Rect2(body.position - Vector2(12, 12), body.size + Vector2(24, 24)), UI.GOLD, false, 4.0)
 
 func apply_time(t: float) -> void:
 	var u := t - start
@@ -84,6 +145,12 @@ func apply_time(t: float) -> void:
 	modulate = Color.WHITE
 	if label:
 		label.visible_ratio = 1.0
+	if orn_l:
+		orn_l.rotation = sin(u * 4.0) * 0.3
+		orn_l.scale = Vector2.ONE * (1.0 + 0.15 * sin(u * 6.0))
+	if orn_r:
+		orn_r.rotation = -sin(u * 4.0) * 0.3
+		orn_r.scale = Vector2.ONE * (1.0 + 0.15 * sin(u * 6.0 + 1.5))
 	match anim:
 		1:
 			if label:
@@ -101,3 +168,14 @@ func apply_time(t: float) -> void:
 		9:
 			rotation += sin(u * 5.0) * 0.12
 			position.y += sin(u * 4.0) * 18.0
+		10:
+			modulate.a = 0.8 + 0.2 * sin(u * 7.0)
+			scale *= 1.0 + 0.04 * sin(u * 3.0)
+		11:
+			var k := clampf(u / 0.6, 0.0, 1.0) - 1.0
+			scale *= 1.0 + 2.70158 * k * k * k + 1.70158 * k * k
+			modulate.a = clampf(u / 0.2, 0.0, 1.0)
+		12:
+			var k := ease(clampf(u / 0.7, 0.0, 1.0), 0.25)
+			position.x -= (1.0 - k) * 320.0
+			modulate.a = k

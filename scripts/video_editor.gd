@@ -2,24 +2,31 @@ extends Control
 ## خط زمني متعدد المقاطع. المعاينة من إطارات مستخرجة، والتصدير إطاراً بإطار
 
 const Stage := preload("res://scripts/stage.gd")
+const Timeline := preload("res://scripts/timeline.gd")
 const PREVIEW_FPS := 5.0
 const FPS := 30
-const TRANSITIONS := ["بدون", "تلاشي", "زووم", "بياض"]
+const TRANSITIONS := [["بدون", "x"], ["تلاشي", "contrast"], ["زووم", "zoom-in"], ["بياض", "zap"]]
 
 var main: Control
 var source := ""
+var start_tab := ""
 var stage := Stage.new()
-var clips: Array = [] # {path, in, out, speed, frames, fx, trans, start_src}
+var clips: Array = [] # {path, in, out, speed, frames, fx, trans}
 var time := 0.0
 var playing := false
 var music := ""
 var busy := false
-var timeline := HSlider.new()
-var info := UI.label("", 22, UI.MUTED)
+var info := UI.label("00:00 / 00:00", 24, UI.TEXT)
 var panel := VBoxContainer.new()
-var clip_row := HBoxContainer.new()
-var _shown := ""
+var timeline := Timeline.new()
 var play_btn: Button
+var badge: Label
+var cats: HBoxContainer
+var _shown := ""
+var _hist: Array = []
+var _redo: Array = []
+var _thumbs: Array[TextureRect] = []
+var _cat_ids := ["fx", "trans", "text", "sticker", "filters"]
 
 func _ready() -> void:
 	if Media.plugin == null:
@@ -28,69 +35,91 @@ func _ready() -> void:
 		return
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_top = 36
+	v.offset_top = 34
 	v.add_theme_constant_override("separation", 6)
 	add_child(v)
+
 	var top := HBoxContainer.new()
 	top.add_child(UI.icon_button("arrow-right", main.go_home))
-	var title := UI.label("مشروع فيديو", 28)
+	var title := UI.label("تحرير الفيديو", 30)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
-	top.add_child(UI.button("تصدير", _export, UI.ACCENT, "download"))
+	top.add_child(UI.button("تصدير", _export, UI.ACCENT, "upload"))
 	v.add_child(top)
+
 	v.add_child(stage)
+	badge = UI.label("HD 9:16", 20, UI.GOLD)
+	badge.add_theme_stylebox_override("normal", UI.box(Color(0, 0, 0, 0.6), 12, UI.GOLD, 1))
+	badge.anchor_left = 1.0
+	badge.anchor_right = 1.0
+	badge.offset_left = -130
+	badge.offset_right = -14
+	badge.offset_top = 14
+	badge.offset_bottom = 54
+	stage.add_child(badge)
+
 	var bar := HBoxContainer.new()
-	play_btn = UI.icon_button("play", _toggle_play, UI.ACCENT2)
-	bar.add_child(play_btn)
+	bar.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(info)
+	play_btn = UI.icon_button("play", _toggle_play, UI.ACCENT)
+	play_btn.custom_minimum_size = Vector2(110, 76)
+	bar.add_child(play_btn)
+	var right := HBoxContainer.new()
+	right.alignment = BoxContainer.ALIGNMENT_END
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_child(UI.icon_button("undo-2", _undo))
+	right.add_child(UI.icon_button("redo-2", _redo_step))
+	bar.add_child(right)
 	v.add_child(bar)
-	timeline.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	timeline.step = 0.01
-	timeline.custom_minimum_size.y = 50
-	timeline.value_changed.connect(_seek)
+
+	timeline.scrubbed.connect(func(t): _seek(t, true))
+	timeline.add_pressed.connect(func(): Media.pick("video", _import))
+	timeline.drag_started.connect(func(): _set_playing(false))
 	v.add_child(timeline)
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size.y = 80
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	clip_row.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	sc.add_child(clip_row)
-	v.add_child(sc)
-	v.add_child(UI.strip([["قص", _split, "scissors"], ["حذف", _delete, "trash"], ["تكرار", _duplicate, "copy"],
-		["تقديم", _move_left, "layers"], ["فيديو", func(): Media.pick("video", _import), "plus"],
-		["موسيقى", func(): Media.pick("audio", _set_music), "audio-lines"]]))
+
 	var sheet := PanelContainer.new()
 	sheet.add_theme_stylebox_override("panel", UI.sheet())
 	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 6)
 	sheet.add_child(inner)
+	cats = UI.tabbar([
+		["wand-sparkles", "التأثيرات", _tab.bind("fx")],
+		["arrow-left-right", "الانتقالات", _tab.bind("trans")],
+		["type", "النصوص", _tab.bind("text")],
+		["sticker", "ملصقات", _tab.bind("sticker")],
+		["palette", "الفلاتر", _tab.bind("filters")]])
+	inner.add_child(cats)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 230
+	scroll.custom_minimum_size.y = 190
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(panel)
 	inner.add_child(scroll)
-	inner.add_child(UI.tabbar([
-		["type", "نص", _tab.bind("text")],
-		["sparkles", "ملصقات", _tab.bind("sticker")],
-		["sliders-horizontal", "ألوان", _tab.bind("adjust")],
-		["wand-sparkles", "ترند", _tab.bind("fx")],
+	inner.add_child(UI.toolrow([
+		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
 		["gauge", "سرعة", _tab.bind("speed")],
+		["scissors", "قص", _split],
+		["copy", "تكرار", _duplicate],
+		["trash", "حذف", _delete],
+		["layers", "تقديم", _move_left],
+		["audio-lines", "موسيقى", func(): Media.pick("audio", _set_music)],
+		["plus", "فيديو", func(): Media.pick("video", _import)],
 		["ratio", "المقاس", _tab.bind("ratio")]]))
 	v.add_child(sheet)
-	_tab("text")
+	var first := start_tab if start_tab != "" else "fx"
+	var idx := _cat_ids.find(first)
+	if idx >= 0:
+		UI.select_tab(cats, idx)
+	_tab(first)
 	_import(source)
 
 func _draw() -> void:
 	UI.backdrop(self, size, 0.0)
 
-func _toggle_play() -> void:
-	_set_playing(not playing)
-
-func _set_playing(on: bool) -> void:
-	playing = on
-	if play_btn:
-		play_btn.icon = UI.icon("pause" if on else "play")
+# ---------- التبويبات ----------
 
 func _tab(tab: String) -> void:
 	for c in panel.get_children():
@@ -102,37 +131,106 @@ func _tab(tab: String) -> void:
 		panel.add_child(box)
 	box.show()
 
+func _thumb_tile(title: String, params: Dictionary, cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(124, 156)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, UI.box(UI.CARD, 20, Color(UI.GOLD, 0.3), 1))
+	b.pressed.connect(cb)
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 9
+	col.offset_top = 9
+	col.offset_right = -9
+	col.offset_bottom = -4
+	col.add_theme_constant_override("separation", 4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := TextureRect.new()
+	tr.custom_minimum_size = Vector2(104, 104)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/media.gdshader")
+	m.set_shader_parameter("t", 0.35)
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	tr.material = m
+	tr.texture = stage.media.texture
+	_thumbs.append(tr)
+	col.add_child(tr)
+	var l := UI.label(title, 19)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(l)
+	b.add_child(col)
+	return b
+
+func _thumb_row(tiles: Array) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.custom_minimum_size.y = 164
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	sc.add_child(row)
+	for t in tiles:
+		row.add_child(t)
+	return sc
+
 func _make_tab(tab: String) -> Control:
-	if tab == "text":
-		return stage.text_tools(true)
-	if tab == "sticker":
-		return stage.sticker_tools(true)
-	if tab == "adjust":
-		return stage.adjust_tools()
 	var box := VBoxContainer.new()
-	var list := []
-	if tab == "fx":
-		for i in Stage.FX_NAMES.size():
-			list.append([Stage.FX_NAMES[i], _set_clip.bind("fx", i)])
-		box.add_child(UI.strip(list))
-		var tr := []
-		for i in TRANSITIONS.size():
-			tr.append(["انتقال: " + TRANSITIONS[i], _set_clip.bind("trans", i)])
-		box.add_child(UI.strip(tr))
-		box.add_child(stage.look_tools())
-	elif tab == "speed":
-		for sp in [0.3, 0.5, 1.0, 1.5, 2.0, 4.0]:
-			list.append(["%sx" % sp, _set_clip.bind("speed", sp)])
-		box.add_child(UI.strip(list))
-		box.add_child(UI.label("تغيير السرعة يكتم صوت المقطع", 20, UI.MUTED))
-	else:
-		for r in [["9:16", Vector2i(720, 1280)], ["1:1", Vector2i(720, 720)], ["16:9", Vector2i(1280, 720)]]:
-			list.append([r[0], _ratio.bind(r[1])])
-		box.add_child(UI.strip(list))
+	match tab:
+		"text":
+			return stage.text_tools(true)
+		"sticker":
+			return stage.sticker_tools(true)
+		"adjust":
+			return stage.adjust_tools()
+		"fx":
+			var tiles := []
+			for i in Stage.FX_NAMES.size():
+				tiles.append(_thumb_tile(Stage.FX_NAMES[i], {"fx": i}, _set_clip.bind("fx", i)))
+			box.add_child(_thumb_row(tiles))
+			box.add_child(stage.look_tools())
+		"trans":
+			var list := []
+			for i in TRANSITIONS.size():
+				list.append([TRANSITIONS[i][0], _set_clip.bind("trans", i), TRANSITIONS[i][1]])
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			for it in list:
+				row.add_child(UI.tile(it[2], it[0], it[1], 130))
+			box.add_child(row)
+			box.add_child(UI.label("الانتقال يُطبّق في بداية المقطع الحالي", 20, UI.MUTED))
+		"filters":
+			var tiles := []
+			for n in Stage.PRESETS:
+				var vals: Array = Stage.PRESETS[n]
+				var params := {}
+				for i in 5:
+					params[Stage.PRESET_PARAMS[i]] = vals[i]
+				tiles.append(_thumb_tile(n, params, _apply_filter.bind(vals)))
+			box.add_child(_thumb_row(tiles))
+		"speed":
+			var list := []
+			for sp in [0.3, 0.5, 1.0, 1.5, 2.0, 4.0]:
+				list.append(["%sx" % sp, _set_clip.bind("speed", sp)])
+			box.add_child(UI.strip(list))
+			box.add_child(UI.label("تغيير السرعة يكتم صوت المقطع", 20, UI.MUTED))
+		_:
+			var list := []
+			for r in [["9:16", Vector2i(720, 1280)], ["1:1", Vector2i(720, 720)], ["16:9", Vector2i(1280, 720)]]:
+				list.append([r[0], _ratio.bind(r[1])])
+			box.add_child(UI.strip(list))
 	return box
+
+func _apply_filter(vals: Array) -> void:
+	for i in 5:
+		stage.set_param(Stage.PRESET_PARAMS[i], vals[i])
 
 func _ratio(s: Vector2i) -> void:
 	stage.set_canvas(s)
+	badge.text = "HD %s" % ("9:16" if s.x < s.y else ("1:1" if s.x == s.y else "16:9"))
 	for it in stage.items:
 		it.base_pos = it.base_pos.clamp(Vector2.ZERO, Vector2(s))
 
@@ -140,7 +238,36 @@ func _set_music(path: String) -> void:
 	music = path
 	UI.toast("أضيفت الموسيقى، وتُسمع في الملف المصدَّر")
 
-## تحميل حقيقي: استخراج إطارات المعاينة
+# ---------- التراجع والإعادة ----------
+
+func _copy_clips(arr: Array) -> Array:
+	var out := []
+	for c in arr:
+		out.append(c.duplicate())
+	return out
+
+func _snap() -> void:
+	_hist.append(_copy_clips(clips))
+	if _hist.size() > 30:
+		_hist.pop_front()
+	_redo.clear()
+
+func _undo() -> void:
+	if _hist.is_empty():
+		return
+	_redo.append(_copy_clips(clips))
+	clips = _hist.pop_back()
+	_rebuild()
+
+func _redo_step() -> void:
+	if _redo.is_empty():
+		return
+	_hist.append(_copy_clips(clips))
+	clips = _redo.pop_back()
+	_rebuild()
+
+# ---------- الاستيراد ----------
+
 func _import(path: String) -> void:
 	busy = true
 	_set_playing(false)
@@ -169,8 +296,11 @@ func _import(path: String) -> void:
 	ld.queue_free()
 	busy = false
 	if ok:
+		_snap()
 		clips.append({"path": path, "in": 0.0, "out": dur, "speed": 1.0, "frames": frames, "fx": 0, "trans": 0})
 		_rebuild()
+
+# ---------- المقاطع والزمن ----------
 
 func _length(c: Dictionary) -> float:
 	return (c["out"] - c["in"]) / c["speed"]
@@ -191,18 +321,11 @@ func _locate(t: float) -> Array:
 	return [-1, 0.0]
 
 func _rebuild() -> void:
-	timeline.max_value = maxf(_total(), 0.01)
-	for c in clip_row.get_children():
-		c.queue_free()
-	for i in clips.size():
-		var start := 0.0
-		for j in i:
-			start += _length(clips[j])
-		var b := UI.button("%d • %.1fث" % [i + 1, _length(clips[i])], func(): timeline.value = start + 0.01, UI.ACCENT2)
-		b.custom_minimum_size.x = clampf(_length(clips[i]) * 30.0, 130, 600)
-		clip_row.add_child(b)
+	timeline.clips = clips
+	timeline.refresh()
 	_shown = ""
 	_seek(minf(time, _total()))
+	timeline.set_time.call_deferred(minf(time, _total()))
 
 func _apply_clip(i: int, local: float) -> void:
 	var c: Dictionary = clips[i]
@@ -222,12 +345,18 @@ func _show_texture(file: String) -> void:
 		var image := Image.load_from_file(file)
 		if image:
 			stage.media.texture = ImageTexture.create_from_image(image)
+			for t in _thumbs:
+				t.texture = stage.media.texture
 
-func _seek(t: float) -> void:
+func _fmt(t: float) -> String:
+	return "%02d:%02d" % [int(t) / 60, int(t) % 60]
+
+func _seek(t: float, from_user := false) -> void:
 	time = t
-	timeline.set_value_no_signal(t)
+	info.text = "%s / %s" % [_fmt(t), _fmt(_total())]
+	if not from_user:
+		timeline.set_time(t)
 	var at := _locate(t)
-	info.text = "%.1f / %.1f ثانية" % [t, _total()]
 	if at[0] < 0:
 		stage.media.texture = null
 		return
@@ -237,6 +366,14 @@ func _seek(t: float) -> void:
 	var frames: Array = c["frames"]
 	_show_texture(frames[clampi(int(src * PREVIEW_FPS), 0, frames.size() - 1)])
 	stage.set_time(t)
+
+func _toggle_play() -> void:
+	_set_playing(not playing)
+
+func _set_playing(on: bool) -> void:
+	playing = on
+	if play_btn:
+		play_btn.icon = UI.icon("pause" if on else "play")
 
 func _process(delta: float) -> void:
 	if playing and not busy and not clips.is_empty():
@@ -251,6 +388,7 @@ func _split() -> void:
 	if cut - c["in"] < 0.2 or c["out"] - cut < 0.2:
 		UI.toast("المكان قريب جداً من طرف المقطع")
 		return
+	_snap()
 	var second := c.duplicate()
 	second["in"] = cut
 	c["out"] = cut
@@ -260,18 +398,21 @@ func _split() -> void:
 func _duplicate() -> void:
 	var at := _locate(time)
 	if at[0] >= 0:
+		_snap()
 		clips.insert(at[0] + 1, clips[at[0]].duplicate())
 		_rebuild()
 
 func _delete() -> void:
 	var at := _locate(time)
 	if at[0] >= 0:
+		_snap()
 		clips.remove_at(at[0])
 		_rebuild()
 
 func _move_left() -> void:
 	var i: int = _locate(time)[0]
 	if i > 0:
+		_snap()
 		var c = clips.pop_at(i)
 		clips.insert(i - 1, c)
 		_rebuild()
@@ -279,8 +420,11 @@ func _move_left() -> void:
 func _set_clip(key: String, value) -> void:
 	var at := _locate(time)
 	if at[0] >= 0:
+		_snap()
 		clips[at[0]][key] = value
 		_rebuild()
+
+# ---------- التصدير ----------
 
 func _export() -> void:
 	if clips.is_empty() or busy:

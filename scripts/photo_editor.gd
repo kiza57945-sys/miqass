@@ -3,6 +3,9 @@ extends Control
 const Stage := preload("res://scripts/stage.gd")
 var main: Control
 var source := ""
+var start_tab := ""
+var tabs: HBoxContainer
+var _ids := ["adjust", "erase", "text", "sticker", "crop", "fx"]
 var stage := Stage.new()
 var img: Image
 var tex: ImageTexture
@@ -46,17 +49,20 @@ func _ready() -> void:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(panel)
 	inner.add_child(scroll)
-	inner.add_child(UI.tabbar([
+	tabs = UI.tabbar([
 		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
 		["eraser", "مسح", _tab.bind("erase")],
 		["type", "نص", _tab.bind("text")],
 		["sparkles", "ملصقات", _tab.bind("sticker")],
 		["crop", "قص", _tab.bind("crop")],
-		["wand-sparkles", "مؤثرات", _tab.bind("fx")]]))
+		["wand-sparkles", "مؤثرات", _tab.bind("fx")]])
+	inner.add_child(tabs)
 	v.add_child(sheet)
 	stage.brush_cb = _brush
 	_show_image()
-	_tab("adjust")
+	var first := start_tab if _ids.has(start_tab) else "adjust"
+	UI.select_tab(tabs, _ids.find(first))
+	_tab(first)
 
 func _draw() -> void:
 	UI.backdrop(self, size, 0.0)

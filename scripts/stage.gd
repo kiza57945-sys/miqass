@@ -4,6 +4,16 @@ extends Control
 const Overlay := preload("res://scripts/overlay.gd")
 signal selected(item)
 
+const PRESETS := {
+	"أصلي": [0.0, 1.0, 1.0, 0.0, 0.0],
+	"سينما": [-0.03, 1.2, 0.85, 0.35, 0.6],
+	"حيوي": [0.03, 1.12, 1.5, 0.1, 0.0],
+	"أبيض وأسود": [0.0, 1.25, 0.0, 0.0, 0.3],
+	"دافئ": [0.02, 1.0, 1.1, 0.8, 0.0],
+	"بارد": [0.0, 1.05, 0.95, -0.8, 0.0],
+	"قديم": [0.05, 0.85, 0.5, 0.6, 0.7],
+}
+const PRESET_PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette"]
 const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "نيون", "اهتزاز", "نبض", "فيلم قديم"]
 
 var vp := SubViewport.new()
@@ -60,11 +70,13 @@ func _spawn(it: Node2D) -> Node2D:
 func add_item(text: String) -> Node2D:
 	var it: Node2D = Overlay.new()
 	it.text = text
+	it.anim = Overlay.DECOS[0]["anim"]
 	return _spawn(it)
 
 func add_icon(icon_name: String) -> Node2D:
 	var it: Node2D = Overlay.new()
 	it.icon_name = icon_name
+	it.anim = 2
 	return _spawn(it)
 
 func select(it: Node2D) -> void:
@@ -141,7 +153,28 @@ func _size_sliders(box: VBoxContainer) -> void:
 	box.add_child(UI.slider("الحجم", 0.3, 4.0, 1.0, func(v): _change("base_scale", v)))
 	box.add_child(UI.slider("التدوير", -PI, PI, 0.0, func(v): _change("base_rot", v)))
 
-## أدوات النص المشتركة بين المحررين
+func _deco_strip(lang: String) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.custom_minimum_size.y = 96
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	sc.add_child(row)
+	for i in Overlay.DECOS.size():
+		var d: Dictionary = Overlay.DECOS[i]
+		if d["lang"] != lang:
+			continue
+		var b := UI.button(d["sample"], _change.bind("style", i))
+		b.custom_minimum_size = Vector2(190, 84)
+		b.add_theme_font_override("font", UI.fonts[d["font"]])
+		b.add_theme_font_size_override("font_size", 38)
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, d["color"])
+		row.add_child(b)
+	return sc
+
+## أدوات النص: زخرفات إنجليزية وعربية متحركة
 func text_tools(video := false) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	var edit := LineEdit.new()
@@ -151,13 +184,15 @@ func text_tools(video := false) -> VBoxContainer:
 	edit.text_changed.connect(func(s): _change("text", s))
 	box.add_child(edit)
 	selected.connect(func(it): edit.text = it.text)
-	box.add_child(UI.strip([["نص جديد", func(): add_item("اكتب هنا"), "plus"]] + _timing_items(video)))
-	var styles := []
-	for i in Overlay.STYLES.size():
-		styles.append([Overlay.STYLES[i][0], _change.bind("style", i)])
-	box.add_child(UI.strip(styles))
-	box.add_child(UI.swatches(func(c): _set_color(c)))
+	box.add_child(UI.strip([["نص جديد", func(): add_item("Miqass"), "plus"]] + _timing_items(video)))
+	box.add_child(UI.label("زخرفات إنجليزية", 20, UI.MUTED))
+	box.add_child(_deco_strip("en"))
+	box.add_child(UI.label("زخرفات عربية", 20, UI.MUTED))
+	box.add_child(_deco_strip("ar"))
+	box.add_child(UI.label("حركة النص", 20, UI.MUTED))
 	box.add_child(_anim_strip())
+	box.add_child(UI.label("اللون", 20, UI.MUTED))
+	box.add_child(UI.swatches(func(c): _set_color(c)))
 	_size_sliders(box)
 	return box
 
@@ -190,6 +225,9 @@ func _set_color(c: Color) -> void:
 
 func _change(prop: String, value) -> void:
 	if current:
+		if prop == "style":
+			current.custom = false
+			current.anim = Overlay.DECOS[value]["anim"]
 		current.set(prop, value)
 		current.refresh()
 		current.apply_time(time)
@@ -211,15 +249,7 @@ func _mark_end() -> void:
 ## ضبط الألوان والفلاتر
 func adjust_tools() -> VBoxContainer:
 	var box := VBoxContainer.new()
-	var presets := {
-		"أصلي": [0.0, 1.0, 1.0, 0.0, 0.0],
-		"سينما": [-0.03, 1.2, 0.85, 0.35, 0.6],
-		"حيوي": [0.03, 1.12, 1.5, 0.1, 0.0],
-		"أبيض وأسود": [0.0, 1.25, 0.0, 0.0, 0.3],
-		"دافئ": [0.02, 1.0, 1.1, 0.8, 0.0],
-		"بارد": [0.0, 1.05, 0.95, -0.8, 0.0],
-		"قديم": [0.05, 0.85, 0.5, 0.6, 0.7],
-	}
+	var presets := PRESETS
 	var names := ["brightness", "contrast", "saturation", "warmth", "vignette"]
 	var sliders: Array = []
 	var list := []

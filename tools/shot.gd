@@ -11,9 +11,10 @@ func _save(n: String) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
 
 func _ready() -> void:
+	Media.plugin = load("res://tools/fake_media.gd").new()
 	var main: Control = load("res://main.tscn").instantiate()
 	add_child(main)
-	await _wait(0.5)
+	await _wait(0.45)
 	await _save("1_boot")
 	for i in 200:
 		if main.screen != null:
@@ -22,46 +23,54 @@ func _ready() -> void:
 	await _wait(1.2)
 	await _save("2_home")
 
-	var img := Image.create(720, 960, false, Image.FORMAT_RGBA8)
-	for y in 960:
-		img.fill_rect(Rect2i(0, y, 720, 1), Color("ff9a5c").lerp(Color("5b3cff"), y / 960.0))
-	img.fill_rect(Rect2i(0, 660, 720, 300), Color("14213d"))
-	for y in range(-110, 110):
-		var w := int(sqrt(110.0 * 110.0 - y * y))
-		img.fill_rect(Rect2i(360 - w, 520 + y, w * 2, 1), Color("ffe08a"))
-	img.save_png(dir + "/test.png")
-
-	main.open_editor("photo", dir + "/test.png")
-	await _wait(1.0)
+	main.open_editor("video", "fake.mp4", "fx")
+	await _wait(3.5)
 	var ed: Control = main.screen
-	var t: Node2D = ed.stage.add_item("مِقَصّ")
-	t.base_scale = 1.5
-	t.base_pos = Vector2(360, 200)
-	t.apply_time(0.0)
-	var h: Node2D = ed.stage.add_icon("heart")
-	h.custom = true
-	h.color = UI.ACCENT
-	h.anim = 2
-	h.refresh()
-	h.base_pos = Vector2(360, 800)
-	ed.stage.set_param("vignette", 0.5)
-	ed.stage.set_param("contrast", 1.15)
-	await _wait(0.8)
-	await _save("3_photo_adjust")
+	ed._seek(4.0)
+	await _wait(0.6)
+	await _save("3_video_fx")
+	ed._tab("text")
+	var t1: Node2D = ed.stage.add_item("Miqass")
+	t1.base_pos = Vector2(360, 330)
+	t1.base_scale = 1.3
+	t1.start = 0.0
+	var t2: Node2D = ed.stage.add_item("مقص")
+	t2.style = 5
+	t2.anim = 2
+	t2.refresh()
+	t2.base_pos = Vector2(360, 560)
+	t2.start = 0.0
+	ed._seek(4.4)
+	await _wait(0.6)
+	await _save("4_video_text")
+	ed._tab("filters")
+	await _wait(0.4)
+	await _save("5_video_filters")
+	ed._tab("trans")
+	ed._seek(7.0)
+	ed._split()
+	await _wait(0.6)
+	await _save("6_video_trans_split")
 	ed._tab("sticker")
 	await _wait(0.4)
-	await _save("4_photo_stickers")
-	ed._tab("text")
-	await _wait(0.4)
-	await _save("5_photo_text")
-	ed._tab("fx")
-	ed.stage.set_param("fx", 7)
-	ed.stage.set_param("grain", 0.12)
-	await _wait(0.6)
-	await _save("6_photo_neon")
+	await _save("7_video_sticker")
 
 	var l := UI.loading("جارٍ التصدير")
 	l.set_progress(0.6, "إطار 36 من 60")
 	await _wait(0.6)
-	await _save("7_loading")
+	await _save("8_loading")
+	l.queue_free()
+
+	var img := Image.create(720, 960, false, Image.FORMAT_RGBA8)
+	for y in 960:
+		img.fill_rect(Rect2i(0, y, 720, 1), Color("ffb347").lerp(Color("1a1a40"), y / 960.0))
+	img.save_png(dir + "/test.png")
+	main.open_editor("photo", dir + "/test.png", "text")
+	await _wait(1.0)
+	var pe: Control = main.screen
+	var t3: Node2D = pe.stage.add_item("Royal")
+	t3.base_pos = Vector2(360, 400)
+	t3.base_scale = 1.4
+	await _wait(0.6)
+	await _save("9_photo")
 	get_tree().quit()

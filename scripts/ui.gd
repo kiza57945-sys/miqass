@@ -1,58 +1,72 @@
 extends Node
-## التصميم الموحد + الأيقونات (Lucide) + نافذة التحميل
+## التصميم الموحد: أسود وأصفر ملكي، وأيقونات Lucide، ونافذة التحميل
 
-const BG := Color("0b0913")
-const BG2 := Color("1d1038")
-const PANEL := Color("15112a")
-const CARD := Color("261f45")
-const ACCENT := Color("ff5c7a")
-const ACCENT2 := Color("8b5cff")
-const GOLD := Color("ffc857")
-const TEXT := Color("f4f1ff")
-const MUTED := Color("9a93b8")
+const BG := Color("070708")
+const BG2 := Color("17130a")
+const PANEL := Color("0f0f11")
+const CARD := Color("1a1a1e")
+const CARD2 := Color("25252a")
+const ACCENT := Color("ffc629")
+const ACCENT2 := Color("b98500")
+const GOLD := Color("ffc629")
+const GOLD_LIGHT := Color("ffe9a0")
+const INK := Color("0d0d0f")
+const TEXT := Color("f7f2e4")
+const MUTED := Color("8d8878")
 
 const STICKERS := ["heart", "star", "flame", "zap", "crown", "sun", "moon", "gift", "camera",
 	"party-popper", "cloud", "flower-2", "ghost", "rocket", "gem", "hand-metal"]
-const TOOL_ICONS := ["scissors", "image", "video", "plus", "arrow-right", "undo-2", "download",
-	"sliders-horizontal", "eraser", "type", "crop", "sparkles", "play", "pause", "rotate-cw",
-	"mirror-rectangular", "audio-lines", "trash", "gauge", "ratio", "wand-sparkles", "copy",
-	"layers", "clapperboard", "film", "timer", "check", "x"]
-const SWATCHES := [Color("ffffff"), Color("ff5c7a"), Color("ffc857"), Color("5cffb0"),
-	Color("5cc8ff"), Color("8b5cff"), Color("ff2bd6"), Color("111111")]
+const TOOL_ICONS := ["scissors", "image", "video", "plus", "arrow-right", "arrow-left", "undo-2", "redo-2",
+	"download", "upload", "sliders-horizontal", "eraser", "type", "crop", "sparkles", "sticker", "play",
+	"pause", "rotate-cw", "mirror-rectangular", "audio-lines", "trash", "gauge", "ratio", "wand-sparkles",
+	"copy", "layers", "clapperboard", "film", "timer", "check", "x", "palette", "arrow-left-right",
+	"zoom-in", "contrast", "crown"]
+const DECO_FONTS := ["deco_cinzel", "deco_monoton", "deco_pacifico", "deco_bebas", "deco_lobster",
+	"deco_aref", "deco_lalezar", "deco_reem", "deco_rakkas", "deco_marhey"]
+const SWATCHES := [Color("ffffff"), Color("ffc629"), Color("ff5c5c"), Color("5cffb0"),
+	Color("5cc8ff"), Color("b57cff"), Color("ff2bd6"), Color("111111")]
 
 var theme: Theme
-var font: Font = preload("res://fonts/main.ttf")
+var font: FontFile = preload("res://fonts/ui.ttf")
+var font_black: FontFile = preload("res://fonts/ui_black.ttf")
+var symbols: FontFile = preload("res://fonts/main.ttf")
+var fonts := {}
 
 func _ready() -> void:
+	font.fallbacks = [symbols]
+	font_black.fallbacks = [symbols]
+	for n in DECO_FONTS:
+		var f: FontFile = load("res://fonts/%s.ttf" % n)
+		f.fallbacks = [font]
+		fonts[n] = f
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 24
-	theme.set_stylebox("normal", "Button", box(CARD))
-	theme.set_stylebox("hover", "Button", box(CARD.lightened(0.08)))
-	theme.set_stylebox("pressed", "Button", box(ACCENT2))
+	theme.set_stylebox("normal", "Button", box(CARD, 22, Color(GOLD, 0.22), 1))
+	theme.set_stylebox("hover", "Button", box(CARD2, 22, Color(GOLD, 0.4), 1))
+	theme.set_stylebox("pressed", "Button", box(ACCENT2, 22))
 	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	theme.set_stylebox("normal", "LineEdit", box(CARD))
-	theme.set_stylebox("focus", "LineEdit", box(CARD.lightened(0.1)))
+	theme.set_stylebox("normal", "LineEdit", box(CARD, 22, Color(GOLD, 0.3), 1))
+	theme.set_stylebox("focus", "LineEdit", box(CARD2, 22, GOLD, 2))
 	theme.set_color("font_color", "Button", TEXT)
 	theme.set_color("font_color", "Label", TEXT)
 	theme.set_color("font_color", "LineEdit", TEXT)
 	var track := StyleBoxFlat.new()
-	track.bg_color = CARD
+	track.bg_color = CARD2
 	track.set_corner_radius_all(6)
 	track.content_margin_top = 6
 	track.content_margin_bottom = 6
 	var fill := track.duplicate()
-	fill.bg_color = ACCENT2
+	fill.bg_color = GOLD
 	theme.set_stylebox("slider", "HSlider", track)
 	theme.set_stylebox("grabber_area", "HSlider", fill)
 	theme.set_stylebox("grabber_area_highlight", "HSlider", fill)
-	theme.set_icon("grabber", "HSlider", _dot(GOLD))
-	theme.set_icon("grabber_highlight", "HSlider", _dot(GOLD.lightened(0.3)))
+	theme.set_icon("grabber", "HSlider", _dot(GOLD_LIGHT))
+	theme.set_icon("grabber_highlight", "HSlider", _dot(Color.WHITE))
 	theme.set_icon("grabber_disabled", "HSlider", _dot(MUTED))
 	theme.set_stylebox("scroll", "VScrollBar", StyleBoxEmpty.new())
-	theme.set_stylebox("grabber", "VScrollBar", box(Color(MUTED, 0.0), 4))
-	theme.set_stylebox("grabber_highlight", "VScrollBar", box(Color(MUTED, 0.0), 4))
-	theme.set_stylebox("grabber_pressed", "VScrollBar", box(Color(MUTED, 0.0), 4))
+	for g in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(g, "VScrollBar", box(Color(0, 0, 0, 0), 4))
 
 func _dot(c: Color) -> Texture2D:
 	var d := 40
@@ -73,42 +87,76 @@ func all_icon_paths() -> Array:
 		out.append("res://icons/%s.svg" % n)
 	return out
 
-## رسم الخلفية المتدرجة مع توهجات متحركة
+## الخلفية: أسود مع توهج ذهبي هادئ
 func backdrop(ci: CanvasItem, size: Vector2, t: float) -> void:
 	ci.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]),
 		PackedColorArray([BG, BG, BG2, BG2]))
 	for i in 3:
-		var p := Vector2(size.x * (0.15 + 0.35 * i) + sin(t * 0.6 + i * 2.0) * 70.0,
-			size.y * (0.2 + 0.3 * i) + cos(t * 0.5 + i) * 60.0)
-		var col: Color = ACCENT if i % 2 == 0 else ACCENT2
+		var p := Vector2(size.x * (0.1 + 0.4 * i) + sin(t * 0.5 + i * 2.0) * 70.0,
+			size.y * (0.15 + 0.3 * i) + cos(t * 0.4 + i) * 60.0)
 		for r in range(6, 0, -1):
-			ci.draw_circle(p, r * 38.0, Color(col, 0.022))
+			ci.draw_circle(p, r * 40.0, Color(GOLD, 0.014))
 
-func box(c: Color, radius := 22) -> StyleBoxFlat:
+func box(c: Color, radius := 22, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = c
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(14)
+	if bw > 0:
+		s.border_color = border
+		s.set_border_width_all(bw)
 	return s
 
+## زر. اللون ACCENT يعطي زراً ذهبياً بنص أسود
 func button(text: String, cb: Callable, color := CARD, icon_name := "") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(88 if text == "" else (170 if icon_name != "" else 100), 76)
-	b.add_theme_stylebox_override("normal", box(color))
-	b.add_theme_stylebox_override("hover", box(color.lightened(0.08)))
-	b.add_theme_stylebox_override("pressed", box(color.darkened(0.25)))
+	var gold := color == ACCENT
+	var n := box(color, 22) if gold else box(color, 22, Color(GOLD, 0.22), 1)
+	if gold:
+		n.shadow_color = Color(GOLD, 0.3)
+		n.shadow_size = 14
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", box(color.lightened(0.1), 22, Color(GOLD, 0.4), 0 if gold else 1))
+	b.add_theme_stylebox_override("pressed", box(color.darkened(0.25), 22))
+	if gold:
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
+				"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			b.add_theme_color_override(k, INK)
 	if icon_name != "":
 		b.icon = icon(icon_name)
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if text == "" else HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_constant_override("icon_max_width", 36)
 		b.add_theme_constant_override("h_separation", 12)
+		if not gold:
+			for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+				b.add_theme_color_override(k, GOLD)
 	b.pressed.connect(cb)
 	return b
 
 func icon_button(icon_name: String, cb: Callable, color := CARD) -> Button:
 	return button("", cb, color, icon_name)
+
+## مربع أداة: أيقونة فوق نص
+func tile(icon_name: String, text: String, cb: Callable, height := 130) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.icon = icon(icon_name)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("icon_max_width", 48)
+	b.add_theme_constant_override("h_separation", 0)
+	b.add_theme_font_size_override("font_size", 20)
+	b.custom_minimum_size = Vector2(96, height)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		b.add_theme_color_override(k, GOLD)
+	b.add_theme_stylebox_override("normal", box(CARD, 22, Color(GOLD, 0.25), 1))
+	b.pressed.connect(cb)
+	return b
 
 func label(text: String, size := 26, color := TEXT) -> Label:
 	var l := Label.new()
@@ -118,12 +166,16 @@ func label(text: String, size := 26, color := TEXT) -> Label:
 	l.add_theme_color_override("font_color", color)
 	return l
 
-## شريط عناصر يتمرر أفقياً: [نص، دالة، أيقونة اختيارية]
-func strip(items: Array) -> ScrollContainer:
+func _hscroll(height: float) -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	sc.custom_minimum_size.y = 90
+	sc.custom_minimum_size.y = height
+	return sc
+
+## شريط عناصر يتمرر أفقياً: [نص، دالة، أيقونة اختيارية]
+func strip(items: Array) -> ScrollContainer:
+	var sc := _hscroll(90)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	sc.add_child(row)
@@ -131,28 +183,34 @@ func strip(items: Array) -> ScrollContainer:
 		row.add_child(button(it[0], it[1], CARD, it[2] if it.size() > 2 else ""))
 	return sc
 
-## ألوان للاختيار
+## صف أدوات بأيقونات: [أيقونة، نص، دالة]
+func toolrow(items: Array) -> ScrollContainer:
+	var sc := _hscroll(112)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	sc.add_child(row)
+	for it in items:
+		var t := tile(it[0], it[1], it[2], 106)
+		t.custom_minimum_size.x = 116
+		row.add_child(t)
+	return sc
+
 func swatches(cb: Callable) -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	sc.custom_minimum_size.y = 70
+	var sc := _hscroll(70)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	sc.add_child(row)
 	for c in SWATCHES:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(60, 60)
-		var st := box(c, 30)
-		st.border_color = TEXT
-		st.set_border_width_all(3)
+		var st := box(c, 30, TEXT, 3)
 		for state in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(state, st)
 		b.pressed.connect(cb.bind(c))
 		row.add_child(b)
 	return sc
 
-## شريط تبويبات سفلي بأيقونات: [أيقونة، نص، دالة]
+## شريط تبويبات: [أيقونة، نص، دالة]
 func tabbar(items: Array) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	var group := ButtonGroup.new()
@@ -166,11 +224,11 @@ func tabbar(items: Array) -> HBoxContainer:
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width", 38)
+		b.add_theme_constant_override("icon_max_width", 34)
 		b.add_theme_font_size_override("font_size", 19)
-		b.custom_minimum_size = Vector2(0, 100)
+		b.custom_minimum_size = Vector2(0, 92)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var on := box(Color(ACCENT2, 0.30), 20)
+		var on := box(Color(GOLD, 0.14), 20, GOLD, 2)
 		var off := box(Color(0, 0, 0, 0), 20)
 		b.add_theme_stylebox_override("normal", off)
 		b.add_theme_stylebox_override("hover", off)
@@ -186,14 +244,20 @@ func tabbar(items: Array) -> HBoxContainer:
 			b.set_pressed_no_signal(true)
 	return row
 
+func select_tab(bar: HBoxContainer, index: int) -> void:
+	if index >= 0 and index < bar.get_child_count():
+		bar.get_child(index).set_pressed_no_signal(true)
+
 ## خلفية اللوحة السفلية
 func sheet() -> StyleBoxFlat:
 	var s := box(PANEL, 0)
 	s.corner_radius_top_left = 34
 	s.corner_radius_top_right = 34
-	s.shadow_color = Color(0, 0, 0, 0.5)
+	s.border_width_top = 2
+	s.border_color = Color(GOLD, 0.4)
+	s.shadow_color = Color(0, 0, 0, 0.6)
 	s.shadow_size = 20
-	s.content_margin_bottom = 26
+	s.content_margin_bottom = 22
 	return s
 
 func slider(title: String, lo: float, hi: float, value: float, cb: Callable) -> HBoxContainer:
@@ -216,7 +280,7 @@ func slider(title: String, lo: float, hi: float, value: float, cb: Callable) -> 
 func toast(text: String) -> void:
 	var l := label(text, 24)
 	l.theme = theme
-	l.add_theme_stylebox_override("normal", box(Color(0, 0, 0, 0.88)))
+	l.add_theme_stylebox_override("normal", box(Color(0, 0, 0, 0.9), 20, GOLD, 1))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.z_index = 200
 	get_tree().root.add_child(l)
@@ -248,8 +312,7 @@ class Loader extends Control:
 		z_index = 100
 		var cancel := UI.button("إلغاء", func(): cancelled = true)
 		add_child(cancel)
-		var vp := get_viewport_rect().size
-		cancel.position = Vector2(vp.x / 2 - 100, vp.y * 0.72)
+		cancel.position = Vector2(size.x / 2 - 100, size.y * 0.72)
 		cancel.size = Vector2(200, 76)
 
 	func set_progress(p: float, text := "") -> void:
@@ -260,14 +323,15 @@ class Loader extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		UI.backdrop(self, size, Time.get_ticks_msec() / 1000.0)
+		var t := Time.get_ticks_msec() / 1000.0
+		UI.backdrop(self, size, t)
 		var c := Vector2(size.x / 2, size.y * 0.42)
-		UI.draw_scissors(self, c, Time.get_ticks_msec() / 1000.0, progress)
-		_center(title, c.y + 190, 34, UI.TEXT)
+		UI.draw_scissors(self, c, t, progress)
+		_center(title, c.y + 190, 36, UI.GOLD)
 		_center("%d%%   %s" % [int(progress * 100), note], c.y + 245, 24, UI.MUTED)
 
-	func _center(t: String, y: float, fs: int, col: Color) -> void:
-		draw_string(UI.font, Vector2(0, y), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
+	func _center(txt: String, y: float, fs: int, col: Color) -> void:
+		draw_string(UI.font, Vector2(0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 
 ## مقص متحرك يقص خطاً بطول نسبة التحميل
 func draw_scissors(ci: CanvasItem, c: Vector2, t: float, progress: float) -> void:
@@ -276,16 +340,17 @@ func draw_scissors(ci: CanvasItem, c: Vector2, t: float, progress: float) -> voi
 	for i in 24:
 		var px := c.x - half + i * 20.0
 		if px > x:
-			ci.draw_line(Vector2(px, c.y), Vector2(px + 10, c.y), MUTED, 3.0)
+			ci.draw_line(Vector2(px, c.y), Vector2(px + 10, c.y), Color(MUTED, 0.6), 3.0)
 	ci.draw_line(Vector2(c.x - half, c.y), Vector2(x, c.y), GOLD, 6.0, true)
 	var open := 0.12 + 0.38 * absf(sin(t * 7.0))
 	var pivot := Vector2(x, c.y)
 	for side in [-1.0, 1.0]:
 		var dir := Vector2.RIGHT.rotated(open * side)
 		var n := dir.orthogonal() * 9.0
-		var col := ACCENT if side < 0 else ACCENT2
+		var col := GOLD if side < 0 else GOLD_LIGHT
 		ci.draw_colored_polygon(PackedVector2Array([pivot + n, pivot + dir * 120.0, pivot - n]), col)
 		var ring := pivot - dir * 70.0
 		ci.draw_line(pivot, ring, col, 14.0, true)
 		ci.draw_arc(ring - dir * 30.0, 30.0, 0, TAU, 40, col, 13.0, true)
-	ci.draw_circle(pivot, 9.0, TEXT)
+	ci.draw_circle(pivot, 9.0, INK)
+	ci.draw_arc(pivot, 9.0, 0, TAU, 20, TEXT, 2.0, true)

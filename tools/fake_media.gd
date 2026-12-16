@@ -1,0 +1,21 @@
+extends RefCounted
+## بديل وهمي لإضافة أندرويد، لاختبار واجهة الفيديو في CI فقط
+
+func probe(_path: String) -> String:
+	return '{"duration": 14000}'
+
+func frame(_path: String, ms: int, _max_side: int, out: String) -> bool:
+	var w := 640
+	var h := 360
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var k := float(ms) / 14000.0
+	for y in h:
+		var f := y / float(h)
+		img.fill_rect(Rect2i(0, y, w, 1), Color.from_hsv(fmod(0.06 + k * 0.6 + f * 0.08, 1.0), 0.65, 0.95 - f * 0.6))
+	img.fill_rect(Rect2i(0, 250, w, 110), Color(0.05, 0.05, 0.08))
+	var cx := int(80 + k * 480)
+	for y in range(-40, 40):
+		var half := int(sqrt(1600.0 - y * y))
+		img.fill_rect(Rect2i(cx - half, 170 + y, half * 2, 1), Color(1.0, 0.85, 0.35))
+	img.save_jpg(out, 0.85)
+	return true
