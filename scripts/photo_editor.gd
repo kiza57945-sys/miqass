@@ -1,6 +1,8 @@
 extends Control
 
 const Stage := preload("res://scripts/stage.gd")
+const Projects := preload("res://scripts/projects.gd")
+var project_id := ""
 var main: Control
 var source := ""
 var start_tab := ""
@@ -10,19 +12,24 @@ var stage := Stage.new()
 var img: Image
 var tex: ImageTexture
 var undo: Array[Image] = []
-var mode := 0 # 0 لا شيء، 1 ممحاة، 2 إزالة سريعة، 3 ممحاة ذكية، 4 مسح نيون
+var original: ImageTexture
+var before_view := ColorRect.new()
+var mode := 0 # 0 لا شيء، 1 ممحاة، 2 إزالة سريعة، 3 إزالة عنصر
 var mask: Image
 var backup: Image
 var ai_box: VBoxContainer
 var _bars := {}
-const NEON_A := Color(0.1, 1.0, 0.95)
-const NEON_B := Color(1.0, 0.18, 0.85)
+const MASK_COLOR := Color(0.95, 0.2, 0.15)
 var radius := 30.0
 var panel := VBoxContainer.new()
 var _last_brush := 0
 
 func _ready() -> void:
-	img = Media.load_image(source)
+	if project_id == "":
+		project_id = Projects.new_id()
+		img = Media.load_image(source)
+	else:
+		img = Media.load_image("%s/%s.source.png" % [Projects.DIR, project_id])
 	if img == null:
 		UI.toast("الصيغ المدعومة: PNG و JPG و WEBP")
 		main.go_home.call_deferred()
@@ -38,11 +45,17 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 6)
 	add_child(v)
 	var top := HBoxContainer.new()
-	top.add_child(UI.icon_button("arrow-right", main.go_home))
-	var title := UI.label("تعديل الصورة", 28)
+	top.add_child(UI.icon_button("arrow-right", _leave))
+	var title := UI.label("تعديل الصورة", 24)
+	title.clip_text = true
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	top.add_child(UI.icon_button("undo-2", _undo))
+	var compare := UI.icon_button("eye", func(): pass)
+	compare.button_down.connect(before_view.show)
+	compare.button_up.connect(before_view.hide)
+	top.add_child(compare)
+	top.add_child(UI.icon_button("save", save_project.bind(true)))
 	top.add_child(UI.button("تصدير", _export, UI.ACCENT, "download"))
 	v.add_child(top)
 	v.add_child(stage)
@@ -60,23 +73,54 @@ func _ready() -> void:
 	tabs = UI.tabbar([
 		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
 		["eraser", "مسح", _tab.bind("erase")],
-		["brain", "ذكاء", _tab.bind("ai")],
+		["scan-line", "الخلفية", _tab.bind("ai")],
 		["type", "نص", _tab.bind("text")],
-		["sparkles", "ملصقات", _tab.bind("sticker")],
+		["sticker", "ملصقات", _tab.bind("sticker")],
 		["crop", "قص", _tab.bind("crop")],
-		["wand-sparkles", "مؤثرات", _tab.bind("fx")]])
+		["aperture", "مؤثرات", _tab.bind("fx")]])
 	inner.add_child(tabs)
 	v.add_child(sheet)
 	stage.brush_cb = _brush
+	# «قبل»: الصورة الأصلية فوق المعاينة ما دام زر العين مضغوطاً
+	original = ImageTexture.create_from_image(img)
+	before_view.color = UI.BG
+	before_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	before_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var before := TextureRect.new()
+	before.texture = original
+	before.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	before.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	before.set_anchors_preset(Control.PRESET_FULL_RECT)
+	before_view.add_child(before)
+	before_view.hide()
+	stage.add_child(before_view)
 	AI.progress.connect(_on_ai_progress)
 	AI.finished.connect(func(_i, _ok): _fill_ai())
 	_show_image()
+	var data := Projects.read(project_id)
+	if not data.is_empty():
+		Projects.apply_stage(stage, data.get("stage", {}))
 	var first := start_tab if _ids.has(start_tab) else "adjust"
 	UI.select_tab(tabs, _ids.find(first))
 	_tab(first)
 
+func save_project(notify := false) -> void:
+	if img == null or _busy:
+		return
+	DirAccess.make_dir_recursive_absolute(Projects.DIR)
+	var ok := img.save_png("%s/%s.source.png" % [Projects.DIR, project_id]) == OK
+	ok = ok and Projects.write(project_id, {"kind": "photo", "stage": Projects.stage_data(stage)}, img)
+	if notify:
+		UI.toast("حُفظ المشروع ✓" if ok else "تعذّر الحفظ")
+
+func _leave() -> void:
+	# لا نحفظ صورة لم يُعدَّل عليها شيء
+	if not undo.is_empty() or not stage.items.is_empty() or FileAccess.file_exists("%s/%s.json" % [Projects.DIR, project_id]):
+		save_project()
+	main.go_home()
+
 func _draw() -> void:
-	UI.backdrop(self, size, 0.0)
+	UI.backdrop(self, size)
 
 func _show_image() -> void:
 	tex = ImageTexture.create_from_image(img)
@@ -103,18 +147,20 @@ func _make_tab(tab: String) -> Control:
 		"ai": return _ai_tab()
 	var box := VBoxContainer.new()
 	if tab == "erase":
-		box.add_child(UI.strip([["مسح نيون", _set_mode.bind(4), "zap"], ["ممحاة شفافة", _set_mode.bind(1), "eraser"],
-			["إزالة سريعة", _set_mode.bind(2), "wand-sparkles"], ["ممحاة ذكية", _set_mode.bind(3), "brain"]]))
+		box.add_child(UI.strip([["ممحاة شفافة", _set_mode.bind(1), "eraser"],
+			["إزالة سريعة", _set_mode.bind(2), "zap"], ["إزالة عنصر", _set_mode.bind(3), "lasso-select"]]))
 		box.add_child(UI.slider("حجم الفرشاة", 8, 90, radius, func(x): radius = x))
 		box.add_child(UI.strip([["طبّق الإزالة", _ai_apply, "check"], ["مسح التحديد", _clear_mask, "rotate-ccw"]]))
-		box.add_child(UI.label("«ممحاة ذكية»: لوّن العنصر بالنيون ثم اضغط «طبّق». «مسح نيون» يمسح بحافة متوهجة", 20, UI.MUTED))
+		var hint := UI.label("«إزالة عنصر»: لوّن العنصر ثم اضغط «طبّق الإزالة»", 20, UI.MUTED)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hint)
 	elif tab == "crop":
-		box.add_child(UI.strip([["تدوير", _rotate, "rotate-cw"], ["عكس", _flip, "mirror-rectangular"], ["1:1", _crop.bind(1.0)],
-			["9:16", _crop.bind(9.0 / 16.0)], ["16:9", _crop.bind(16.0 / 9.0)], ["4:5", _crop.bind(0.8)]]))
+		box.add_child(UI.strip([["تدوير", _rotate, "rotate-cw"], ["عكس", _flip, "mirror-rectangular"], ["1:1", _crop.bind(1.0), "square"],
+			["9:16", _crop.bind(9.0 / 16.0), "rectangle-vertical"], ["16:9", _crop.bind(16.0 / 9.0), "rectangle-horizontal"], ["4:5", _crop.bind(0.8), "rectangle-vertical"]]))
 	else:
 		var list := []
 		for i in Stage.FX_NAMES.size():
-			list.append([Stage.FX_NAMES[i], stage.set_param.bind("fx", i)])
+			list.append([Stage.FX_NAMES[i], stage.set_param.bind("fx", i), "aperture"])
 		box.add_child(UI.strip(list))
 		box.add_child(stage.look_tools())
 	return box
@@ -154,7 +200,7 @@ func _brush(p: Vector2) -> void:
 			var q := c + Vector2i(x, y)
 			if x * x + y * y > r * r or not bounds.has_point(q):
 				continue
-			if mode == 1 or mode == 4:
+			if mode == 1:
 				img.set_pixelv(q, Color(0, 0, 0, 0))
 				continue
 			# ملء بمزج لونَي حافتي الدائرة أفقياً وعمودياً
@@ -163,29 +209,7 @@ func _brush(p: Vector2) -> void:
 			var a := _px(c.x - w, q.y).lerp(_px(c.x + w, q.y), float(x + w) / (2 * w))
 			var b := _px(q.x, c.y - h).lerp(_px(q.x, c.y + h), float(y + h) / (2 * h))
 			img.set_pixelv(q, a.lerp(b, 0.5))
-	if mode == 4:
-		_neon_rim(c, r, bounds)
 	tex.update(img)
-
-## حافة نيون متوهجة حول المنطقة الممسوحة: تتلاشى للخارج
-func _neon_rim(c: Vector2i, r: int, bounds: Rect2i) -> void:
-	var rim := maxi(4, int(r * 0.28))
-	var t := (sin(c.x * 0.012 + c.y * 0.008) + 1.0) * 0.5
-	var neon := NEON_A.lerp(NEON_B, t)
-	var o := r + rim
-	for y in range(-o, o + 1):
-		for x in range(-o, o + 1):
-			var d2 := x * x + y * y
-			if d2 <= r * r or d2 > o * o:
-				continue
-			var q := c + Vector2i(x, y)
-			if not bounds.has_point(q):
-				continue
-			var px := img.get_pixelv(q)
-			if px.a < 0.5:
-				continue
-			var k := 1.0 - (sqrt(d2) - r) / rim
-			img.set_pixelv(q, px.lerp(neon, k * k * 0.95))
 
 func _paint_mask(p: Vector2) -> void:
 	if mask == null or mask.get_size() != img.get_size():
@@ -202,7 +226,7 @@ func _paint_mask(p: Vector2) -> void:
 			if mask.get_pixelv(q).r > 0.5:
 				continue
 			mask.set_pixelv(q, Color.WHITE)
-			img.set_pixelv(q, img.get_pixelv(q).lerp(NEON_B, 0.55))
+			img.set_pixelv(q, img.get_pixelv(q).lerp(MASK_COLOR, 0.5))
 	tex.update(img)
 
 func _clear_mask() -> void:
@@ -225,7 +249,7 @@ func _ai_apply() -> void:
 	if _busy:
 		return
 	if mask == null or backup == null:
-		UI.toast("لوّن العنصر بالفرشاة أولاً (ممحاة ذكية)")
+		UI.toast("لوّن العنصر بالفرشاة أولاً (إزالة عنصر)")
 		return
 	var src := backup
 	var m := mask
@@ -239,7 +263,7 @@ func _ai_apply() -> void:
 	_busy = false
 	img = res[0]
 	_show_image()
-	UI.toast("تمت الإزالة بالذكاء الاصطناعي ✓" if res[1] else "إزالة محلية تقريبية، حمّل نموذج الممحاة لنتيجة أدق")
+	UI.toast("تمت الإزالة ✓" if res[1] else "إزالة تقريبية، حمّل حزمة الممحاة لنتيجة أدق")
 
 func _ai_bg() -> void:
 	if _busy:
@@ -252,7 +276,7 @@ func _ai_bg() -> void:
 	_busy = false
 	img = res[0]
 	_show_image()
-	UI.toast("تم حذف الخلفية بالذكاء الاصطناعي ✓" if res[1] else "حذف تقريبي بدون نموذج، حمّل نموذج الخلفية لنتيجة أدق")
+	UI.toast("تم حذف الخلفية ✓" if res[1] else "حذف تقريبي، حمّل حزمة الخلفية لنتيجة أدق")
 
 func _ai_tab() -> Control:
 	ai_box = VBoxContainer.new()
@@ -266,7 +290,7 @@ func _fill_ai() -> void:
 	for c in ai_box.get_children():
 		c.queue_free()
 	_bars.clear()
-	ai_box.add_child(UI.strip([["حذف الخلفية", _ai_bg, "scan-line"], ["ممحاة ذكية", func(): UI.select_tab(tabs, 1); _tab("erase"); _set_mode(3), "brain"]]))
+	ai_box.add_child(UI.strip([["حذف الخلفية", _ai_bg, "scan-line"], ["إزالة عنصر", func(): UI.select_tab(tabs, 1); _tab("erase"); _set_mode(3), "lasso-select"]]))
 	for id in AI.MODELS:
 		var m: Dictionary = AI.MODELS[id]
 		var card := PanelContainer.new()
@@ -276,7 +300,7 @@ func _fill_ai() -> void:
 		card.add_child(h)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UI.label("نموذج " + m["name"], 24))
+		col.add_child(UI.label("حزمة " + m["name"], 24))
 		var ready: bool = AI.has(id)
 		var status := "جاهز · يعمل بلا إنترنت" if ready else "غير محمّل · %d MB" % m["mb"]
 		col.add_child(UI.label(status, 19, UI.GOLD if ready else UI.MUTED))
@@ -295,9 +319,9 @@ func _fill_ai() -> void:
 			h.add_child(UI.button("تحميل", AI.download.bind(id), UI.ACCENT, "download"))
 		ai_box.add_child(card)
 	if not AI.engine():
-		ai_box.add_child(UI.label("المحرك المحلي يعمل على أندرويد فقط. هنا يُستخدم البديل التقريبي", 19, UI.MUTED))
+		ai_box.add_child(UI.label("الأدوات الدقيقة تعمل على أندرويد فقط", 19, UI.MUTED))
 	else:
-		ai_box.add_child(UI.label("النماذج اختيارية. تُحمَّل مرة واحدة ثم تعمل بلا إنترنت. بدونها يعمل بديل تقريبي", 19, UI.MUTED))
+		ai_box.add_child(UI.label("الحزم اختيارية، تُحمَّل مرة واحدة ثم تعمل بلا إنترنت", 19, UI.MUTED))
 
 func _on_ai_progress(id: String, frac: float) -> void:
 	if _bars.has(id) and is_instance_valid(_bars[id]):

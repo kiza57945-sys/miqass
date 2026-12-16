@@ -4,7 +4,6 @@ extends Node2D
 ## زخرفات: خط + ألوان + رموز جانبية متحركة + خط زخرفي سفلي + حركة افتراضية
 const DECOS := [
 	{"n": "Royal", "lang": "en", "sample": "Royal", "font": "deco_cinzel", "color": Color("ffd24a"), "outline": Color("2b1a00"), "os": 10, "orn": ["✦", "✦"], "flourish": true, "anim": 11, "size": 70},
-	{"n": "Neon", "lang": "en", "sample": "Neon", "font": "deco_monoton", "color": Color("ffc629"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 8, "size": 64, "glow": true},
 	{"n": "Script", "lang": "en", "sample": "Script", "font": "deco_pacifico", "color": Color("ffffff"), "outline": Color("000000"), "os": 8, "orn": ["", ""], "flourish": true, "anim": 9, "size": 78},
 	{"n": "Impact", "lang": "en", "sample": "IMPACT", "font": "deco_bebas", "color": Color("fff200"), "outline": Color("000000"), "os": 16, "orn": ["▶", "◀"], "flourish": false, "anim": 3, "size": 100},
 	{"n": "Classic", "lang": "en", "sample": "Classic", "font": "deco_lobster", "color": Color("ffffff"), "outline": Color("7a4a00"), "os": 12, "orn": ["❝", "❞"], "flourish": false, "anim": 12, "size": 78},
@@ -17,8 +16,13 @@ const DECOS := [
 	{"n": "مخطوطة", "lang": "ar", "sample": "مخطوطة", "font": "deco_aref", "color": Color("ffe9a0"), "outline": Color("000000"), "os": 8, "orn": ["❖", "❖"], "flourish": true, "anim": 5, "size": 76},
 	{"n": "وثائقي", "lang": "ar", "sample": "وثائقي", "font": "deco_reem", "color": Color("ffffff"), "outline": Color("000000"), "os": 10, "orn": ["", ""], "flourish": true, "anim": 12, "size": 70},
 	{"n": "مرح", "lang": "ar", "sample": "مرح", "font": "deco_marhey", "color": Color("fff200"), "outline": Color("000000"), "os": 14, "orn": ["❀", "❀"], "flourish": false, "anim": 9, "size": 74},
+	{"n": "شريط", "lang": "ar", "sample": "شريط", "font": "deco_reem", "color": Color("ffffff"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 13, "size": 70, "bg": Color(0, 0, 0, 0.8)},
+	{"n": "عاجل", "lang": "ar", "sample": "عاجل", "font": "deco_lalezar", "color": Color("ffffff"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 14, "size": 82, "bg": Color("d7261e")},
+	{"n": "ملصق", "lang": "ar", "sample": "ملصق", "font": "deco_marhey", "color": Color("111111"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 15, "size": 70, "bg": Color("ffffff")},
+	{"n": "Label", "lang": "en", "sample": "LABEL", "font": "deco_bebas", "color": Color("111111"), "outline": Color(0, 0, 0, 0), "os": 0, "orn": ["", ""], "flourish": false, "anim": 14, "size": 92, "bg": Color("ffc629")},
+	{"n": "Frame", "lang": "en", "sample": "Frame", "font": "deco_cinzel", "color": Color("ffffff"), "outline": Color("000000"), "os": 6, "orn": ["", ""], "flourish": false, "anim": 5, "size": 68, "bg": Color(0, 0, 0, 0), "border": Color("ffffff")},
 ]
-const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج", "تلألؤ", "ظهور بتكبير", "انزلاق"]
+const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج", "تلألؤ", "ظهور بتكبير", "انزلاق", "صعود", "ضربة", "تمايل"]
 
 var text := "اكتب هنا"
 var icon_name := ""
@@ -49,20 +53,16 @@ func _settings(d: Dictionary, size: int, font: Font, tint: Color) -> LabelSettin
 	ls.font_color = tint
 	ls.outline_color = d["outline"]
 	ls.outline_size = d["os"]
-	if d.get("glow", false):
-		ls.shadow_color = Color(tint, 0.75)
-		ls.shadow_size = 26
-		ls.shadow_offset = Vector2.ZERO
-	else:
-		ls.shadow_color = Color(0, 0, 0, 0.55)
-		ls.shadow_size = 6
-		ls.shadow_offset = Vector2(5, 7)
+	ls.shadow_color = Color(0, 0, 0, 0.55)
+	ls.shadow_size = 6
+	ls.shadow_offset = Vector2(5, 7)
 	return ls
 
 func refresh() -> void:
 	if body:
 		body.queue_free()
 	body = Control.new()
+	body.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	orn_l = null
 	orn_r = null
 	label = null
@@ -131,6 +131,15 @@ func half_size() -> Vector2:
 func _draw() -> void:
 	if body == null:
 		return
+	var deco: Dictionary = DECOS[style]
+	if icon_name == "" and deco.has("bg"):
+		var box := StyleBoxFlat.new()
+		box.bg_color = deco["bg"]
+		box.set_corner_radius_all(18)
+		if deco.has("border"):
+			box.border_color = deco["border"]
+			box.set_border_width_all(5)
+		draw_style_box(box, Rect2(body.position - Vector2(28, 8), body.size + Vector2(56, 16)))
 	if flourish:
 		var y := body.position.y + body.size.y - 12.0
 		var w := body.size.x * 0.42
@@ -183,3 +192,12 @@ func apply_time(t: float) -> void:
 			var k := ease(clampf(u / 0.7, 0.0, 1.0), 0.25)
 			position.x -= (1.0 - k) * 320.0
 			modulate.a = k
+		13:
+			var k := ease(clampf(u / 0.5, 0.0, 1.0), 0.25)
+			position.y += (1.0 - k) * 220.0
+			modulate.a = k
+		14:
+			var k := clampf(u / 0.25, 0.0, 1.0)
+			scale *= 1.0 + 1.6 * (1.0 - k) * (1.0 - k)
+			modulate.a = k
+		15: rotation += sin(u * 2.5) * 0.07

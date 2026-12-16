@@ -13,12 +13,18 @@ const PRESETS := {
 	"دافئ": [0.02, 1.0, 1.1, 0.8, 0.0],
 	"بارد": [0.0, 1.05, 0.95, -0.8, 0.0],
 	"قديم": [0.05, 0.85, 0.5, 0.6, 0.7],
+	"صيفي": [0.06, 1.08, 1.3, 0.55, 0.0],
+	"ناعم": [0.08, 0.88, 0.95, 0.15, 0.0],
+	"ليلي": [-0.12, 1.2, 0.8, -0.6, 0.55],
+	"باهت": [0.07, 0.8, 0.65, 0.0, 0.0],
 }
 const PRESET_PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette"]
-const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "نيون", "اهتزاز", "نبض", "فيلم قديم"]
+const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "اهتزاز", "نبض", "فيلم قديم", "زووم ضبابي", "تسريب ضوء", "ثلج", "تموج", "أربع نسخ", "بريق"]
 
 var vp := SubViewport.new()
 var back := ColorRect.new()
+var captions := preload("res://scripts/caption_view.gd").new()
+var fill := TextureRect.new() # خلفية مموهة تملأ الفراغ حول الفيديو
 var media := TextureRect.new()
 var mat := ShaderMaterial.new()
 var view := TextureRect.new()
@@ -31,6 +37,10 @@ var brush_cb := Callable()
 var _drag := false
 
 func _init() -> void:
+	# اللوحة دائماً من اليسار لليمين، وإلا عكست الواجهة العربية موضع الصورة وأزاحتها
+	layout_direction = Control.LAYOUT_DIRECTION_LTR
+	back.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	media.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	vp.size = Vector2i(720, 1280)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	back.color = Color.BLACK
@@ -38,8 +48,16 @@ func _init() -> void:
 	media.material = mat
 	media.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	media.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fill.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fill.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	fill.modulate = Color(0.55, 0.55, 0.55)
+	fill.hide()
 	vp.add_child(back)
+	vp.add_child(fill)
 	vp.add_child(media)
+	vp.add_child(captions)
 	add_child(vp)
 	view.texture = vp.get_texture()
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -52,9 +70,24 @@ func _init() -> void:
 
 func set_canvas(s: Vector2i) -> void:
 	vp.size = s
+	back.position = Vector2.ZERO
 	back.size = s
+	fill.position = Vector2.ZERO
+	fill.size = s
+	captions.layout(s)
+	media.position = Vector2.ZERO
 	media.size = s
 	media.pivot_offset = Vector2(s) / 2
+
+## صورة مصغرة جداً تُكبَّر فتبدو مموهة
+func set_fill(image: Image) -> void:
+	var small: Image = image.duplicate()
+	small.resize(24, maxi(1, 24 * image.get_height() / image.get_width()), Image.INTERPOLATE_LANCZOS)
+	fill.texture = ImageTexture.create_from_image(small)
+
+func _param(n: String) -> float:
+	var v = mat.get_shader_parameter(n)
+	return 0.0 if v == null else float(v)
 
 func set_param(n: String, v) -> void:
 	mat.set_shader_parameter(n, v)
@@ -63,6 +96,7 @@ func _spawn(it: Node2D) -> Node2D:
 	it.base_pos = Vector2(vp.size) / 2
 	it.start = time
 	vp.add_child(it)
+	vp.move_child(captions, -1)
 	items.append(it)
 	select(it)
 	it.apply_time(time)
@@ -155,7 +189,7 @@ func snapshot() -> Image:
 func _anim_strip() -> ScrollContainer:
 	var anims := []
 	for i in Overlay.ANIMS.size():
-		anims.append([Overlay.ANIMS[i], _change.bind("anim", i)])
+		anims.append([Overlay.ANIMS[i], _change.bind("anim", i), "activity"])
 	return UI.strip(anims)
 
 func _timing_items(video: bool) -> Array:
@@ -248,9 +282,9 @@ func sticker_tools(video := false) -> VBoxContainer:
 ## ضبابية وشريط سينمائي وحبيبات
 func look_tools() -> VBoxContainer:
 	var box := VBoxContainer.new()
-	box.add_child(UI.slider("ضبابية", 0.0, 3.0, 0.0, func(v): set_param("blur", v)))
-	box.add_child(UI.slider("شريط سينمائي", 0.0, 0.2, 0.0, func(v): set_param("bars", v)))
-	box.add_child(UI.slider("حبيبات", 0.0, 0.4, 0.0, func(v): set_param("grain", v)))
+	box.add_child(UI.slider("ضبابية", 0.0, 3.0, _param("blur"), func(v): set_param("blur", v)))
+	box.add_child(UI.slider("شريط سينمائي", 0.0, 0.2, _param("bars"), func(v): set_param("bars", v)))
+	box.add_child(UI.slider("حبيبات", 0.0, 0.4, _param("grain"), func(v): set_param("grain", v)))
 	return box
 
 func _set_color(c: Color) -> void:
@@ -297,7 +331,8 @@ func adjust_tools() -> VBoxContainer:
 	for i in 5:
 		var def: float = presets["أصلي"][i]
 		var key: String = names[i]
-		var row := UI.slider(titles[i], ranges[i][0], ranges[i][1], def, func(v): set_param(key, v))
+		var saved = mat.get_shader_parameter(key)
+		var row := UI.slider(titles[i], ranges[i][0], ranges[i][1], def if saved == null else saved, func(v): set_param(key, v))
 		var s: HSlider = row.get_child(1)
 		sliders.append(s)
 		box.add_child(row)

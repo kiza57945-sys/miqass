@@ -5,7 +5,7 @@ extends Node
 const MODELS := {
 	"bg": {"name": "حذف الخلفية", "file": "u2netp.onnx", "mb": 5,
 		"url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"},
-	"erase": {"name": "الممحاة الذكية", "file": "lama_fp32.onnx", "mb": 208,
+	"erase": {"name": "الممحاة الدقيقة", "file": "lama_fp32.onnx", "mb": 208,
 		"url": "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"},
 }
 
@@ -66,19 +66,19 @@ func _process(_d: float) -> void:
 func is_downloading() -> bool:
 	return _busy != ""
 
-func _fail(id: String) -> void:
+func _fail(id: String, reason := "") -> void:
 	if _http:
 		_http.queue_free()
 		_http = null
 	DirAccess.remove_absolute("user://models/" + MODELS[id]["file"] + ".part")
 	_busy = ""
-	UI.toast("تعذّر التحميل، تحقق من الاتصال")
+	UI.toast("تعذّر التحميل، تحقق من الاتصال " + reason)
 	finished.emit(id, false)
 
 func _on_done(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray, id: String) -> void:
 	var part: String = "user://models/" + MODELS[id]["file"] + ".part"
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or _size(part) < 1000000:
-		_fail(id)
+		_fail(id, "(%d / %d)" % [result, code])
 		return
 	DirAccess.rename_absolute(part, "user://models/" + MODELS[id]["file"])
 	_http.queue_free()

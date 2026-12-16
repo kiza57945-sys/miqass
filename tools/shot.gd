@@ -48,6 +48,7 @@ func _ready() -> void:
 	await _wait(0.6)
 	await _save("4_video_text")
 	ed._tab("filters")
+	UI.select_tab(ed.cats, 5)
 	await _wait(0.4)
 	await _save("5_video_filters")
 	ed._tab("trans")
@@ -78,7 +79,7 @@ func _ready() -> void:
 	await _wait(0.6)
 	await _save("9_photo")
 
-	# ── اختبار الذكاء الاصطناعي والمسح النيون ──
+	# ── اختبار المسح وإزالة العناصر ──
 	var obj := Image.create(720, 960, false, Image.FORMAT_RGBA8)
 	for y in 960:
 		obj.fill_rect(Rect2i(0, y, 720, 1), Color("0e2a5a").lerp(Color("2a7fbf"), y / 960.0))
@@ -92,11 +93,11 @@ func _ready() -> void:
 	await _wait(1.0)
 	pe = main.screen
 	pe.radius = 22
-	pe._set_mode(4)
+	pe._set_mode(1)
 	for i in 12:
 		pe._brush(Vector2(120 + i * 9, 770 + i * 3))
 	await _wait(0.3)
-	await _save("10_neon_erase")
+	await _save("10_erase")
 	pe._set_mode(3)
 	for i in 14:
 		pe._brush(Vector2(330 + i * 6, 470 + i * 4))
@@ -131,4 +132,59 @@ func _ready() -> void:
 	ed._tab("sticker")
 	await _wait(0.4)
 	await _save("16_stickers_packs")
+	# الميزات الجديدة: خلفية مموهة وعكس وترتيب
+	ed._tab("ratio")
+	ed._ratio(Vector2i(720, 1280))
+	ed.stage.fill.show()
+	ed._seek(1.0)
+	ed._split()
+	ed._mirror()
+	ed._move_right()
+	await _wait(0.6)
+	await _save("17_blur_fill")
+	main.go_home()
+	await _wait(1.0)
+	await _save("18_home_new")
+	main.screen._page(1)
+	await _wait(0.4)
+	await _save("19_templates_page")
+	main.open_editor("video", "fake.mp4")
+	ed = main.screen
+	await _wait(3.0)
+	await _save("20_editor_sections")
+	# الحفظ ثم الفتح، والنص الآلي، والمؤثرات الجديدة
+	ed._tab("captions")
+	UI.select_tab(ed.cats, 2)
+	ed.captions = load("res://scripts/speech.gd").group("fake.mp4", [{"word": "مرحبا", "start": 0.2, "end": 0.6}, {"word": "بكم", "start": 0.7, "end": 1.0}, {"word": "في", "start": 1.1, "end": 1.3}, {"word": "القناة", "start": 1.4, "end": 2.6}])
+	ed.clips[0]["path"] = "fake.mp4"
+	ed.captions[0].tr = "Welcome to the channel"
+	ed.cap_panel.refill()
+	var deco: Node2D = ed.stage.add_item("عاجل")
+	deco.style = load("res://scripts/overlay.gd").DECOS.size() - 4
+	deco.refresh()
+	deco.base_pos = Vector2(640, 160)
+	deco.start = 0.0
+	ed.stage.set_param("fx", 0)
+	ed._seek(1.2)
+	await _wait(0.8)
+	await _save("21_captions")
+	ed.save_project()
+	var saved: String = ed.project_id
+	main.go_home()
+	await _wait(0.6)
+	main.screen._page(2)
+	await _wait(0.5)
+	await _save("22_projects")
+	main.open_editor("video", "", "fx", saved)
+	ed = main.screen
+	await _wait(1.0)
+	ed._seek(1.2)
+	await _wait(0.6)
+	await _save("23_reopened")
+	print("REOPEN clips=", ed.clips.size(), " captions=", ed.captions.size(), " items=", ed.stage.items.size())
+	for i in [10, 11, 12, 14, 15]:
+		ed.clips[ed._locate(ed.time)[0]]["fx"] = i
+		ed._seek(1.25)
+		await _wait(0.3)
+		await _save("fx%d" % i)
 	get_tree().quit()

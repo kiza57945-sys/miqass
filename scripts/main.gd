@@ -1,5 +1,5 @@
 extends Control
-## شاشة البداية (مقص يتحرك أثناء تحميل الملفات فعلاً) ثم التنقل
+## شاشة البداية (الأيقونة أثناء تحميل الملفات) ثم التنقل
 
 const SCRIPTS := [
 	"res://scripts/home.gd", "res://scripts/stage.gd", "res://scripts/overlay.gd",
@@ -11,6 +11,7 @@ var progress := 0.0
 var shown := 0.0
 var booting := true
 var screen: Control
+var pending_template := {} # قالب اختير من صفحة القوالب
 
 func _ready() -> void:
 	theme = UI.theme
@@ -45,23 +46,9 @@ func _process(delta: float) -> void:
 		go_home()
 
 func _draw() -> void:
-	var t := Time.get_ticks_msec() / 1000.0
-	UI.backdrop(self, size, t)
-	if not booting:
-		return
-	var cx := size.x / 2.0
-	draw_texture_rect(UI.icon("crown"), Rect2(cx - 62, size.y * 0.14, 124, 124), false, UI.GOLD)
-	draw_string(UI.fonts["deco_cinzel"], Vector2(0, size.y * 0.35), "Miqass", HORIZONTAL_ALIGNMENT_CENTER, size.x, 104, UI.GOLD)
-	draw_string(UI.font, Vector2(0, size.y * 0.35 + 56), "Edit  ·  Create  ·  Inspire", HORIZONTAL_ALIGNMENT_CENTER, size.x, 30, UI.TEXT)
-	draw_string(UI.font, Vector2(0, size.y * 0.35 + 106), "أطلق إبداعك بلا حدود", HORIZONTAL_ALIGNMENT_CENTER, size.x, 30, UI.GOLD_LIGHT)
-	var c := Vector2(cx, size.y * 0.62)
-	UI.draw_scissors(self, c, t, shown)
-	draw_string(UI.font, Vector2(0, c.y + 130), "Loading…  %d%%" % int(shown * 100), HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, UI.TEXT)
-	var items := [["wand-sparkles", "Effects"], ["type", "Text"], ["upload", "Export"]]
-	for i in items.size():
-		var x := size.x * (0.2 + 0.3 * i)
-		draw_texture_rect(UI.icon(items[i][0]), Rect2(x - 20, size.y * 0.86, 40, 40), false, UI.GOLD)
-		draw_string(UI.font, Vector2(x - 80, size.y * 0.86 + 74), items[i][1], HORIZONTAL_ALIGNMENT_CENTER, 160, 22, UI.MUTED)
+	UI.backdrop(self, size)
+	if booting:
+		UI.draw_splash(self, size)
 
 func show_screen(node: Control) -> void:
 	if screen:
@@ -77,10 +64,11 @@ func go_home() -> void:
 	h.main = self
 	show_screen(h)
 
-func open_editor(kind: String, path: String, tab := "") -> void:
+func open_editor(kind: String, path: String, tab := "", project := "") -> void:
 	var file := "photo_editor" if kind == "photo" else "video_editor"
 	var e: Control = load("res://scripts/%s.gd" % file).new()
 	e.main = self
 	e.source = path
 	e.start_tab = tab
+	e.project_id = project
 	show_screen(e)
