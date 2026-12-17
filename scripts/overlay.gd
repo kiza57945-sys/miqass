@@ -41,6 +41,32 @@ const CTA := {
 	"comment": ["علّق برأيك", "بانتظارك", "message-circle", "222222"],
 }
 var opacity := 1.0
+var kf: Array = [] # مفاتيح الحركة: [الزمن، س، ص، الحجم، الدوران]
+var _kf_t := -1.0
+
+## ينقل العنصر بين المفاتيح. يعمل فقط عند تغير الزمن حتى يبقى السحب ممكناً
+func _follow_keys(t: float) -> void:
+	if kf.is_empty() or is_equal_approx(t, _kf_t):
+		return
+	_kf_t = t
+	var a: Array = kf[0]
+	var b: Array = kf[-1]
+	for k in kf:
+		if k[0] <= t:
+			a = k
+		if k[0] >= t:
+			b = k
+			break
+	var w := 0.0 if b[0] <= a[0] else smoothstep(0.0, 1.0, clampf((t - a[0]) / (b[0] - a[0]), 0.0, 1.0))
+	base_pos = Vector2(a[1], a[2]).lerp(Vector2(b[1], b[2]), w)
+	base_scale = lerpf(a[3], b[3], w)
+	base_rot = lerp_angle(a[4], b[4], w)
+
+func add_key(t: float) -> void:
+	kf = kf.filter(func(k): return absf(k[0] - t) > 0.15)
+	kf.append([t, base_pos.x, base_pos.y, base_scale, base_rot])
+	kf.sort_custom(func(x, y): return x[0] < y[0])
+	_kf_t = t
 var _cta_icon: TextureRect
 var _cta_done := false
 var text := "اكتب هنا"
@@ -91,6 +117,14 @@ func refresh() -> void:
 	_cta_icon = null
 	if icon_name.begins_with("cta:"):
 		_build_cta()
+	elif icon_name.begins_with("img:"):
+		var photo := TextureRect.new()
+		photo.texture = UI.icon(icon_name)
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var real := photo.texture.get_size()
+		photo.size = real * (360.0 / maxf(real.x, real.y))
+		body.size = photo.size
+		body.add_child(photo)
 	elif icon_name != "":
 		_tint = color if custom else UI.GOLD
 		var t := TextureRect.new()
@@ -213,6 +247,7 @@ func apply_time(t: float) -> void:
 		if done != _cta_done:
 			_cta_done = done
 			refresh()
+	_follow_keys(t)
 	visible = u >= 0.0 and u <= length
 	position = base_pos
 	rotation = base_rot

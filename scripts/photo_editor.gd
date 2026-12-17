@@ -7,7 +7,7 @@ var main: Control
 var source := ""
 var start_tab := ""
 var tabs: HBoxContainer
-var _ids := ["adjust", "erase", "ai", "text", "sticker", "crop", "fx"]
+var _ids := ["adjust", "erase", "ai", "layers", "text", "sticker", "crop", "fx"]
 var stage := Stage.new()
 var img: Image
 var tex: ImageTexture
@@ -74,6 +74,7 @@ func _ready() -> void:
 		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
 		["eraser", "مسح", _tab.bind("erase")],
 		["scan-line", "الخلفية", _tab.bind("ai")],
+		["image", "صور", _tab.bind("layers")],
 		["type", "نص", _tab.bind("text")],
 		["sticker", "ملصقات", _tab.bind("sticker")],
 		["crop", "قص", _tab.bind("crop")],
@@ -142,6 +143,10 @@ func _tab(tab: String) -> void:
 func _make_tab(tab: String) -> Control:
 	match tab:
 		"adjust": return stage.adjust_tools()
+		"layers":
+			var layers: VBoxContainer = stage.image_tools()
+			layers.add_child(stage._item_tools())
+			return layers
 		"text": return stage.text_tools()
 		"sticker": return stage.sticker_tools()
 		"ai": return _ai_tab()

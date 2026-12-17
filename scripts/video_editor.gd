@@ -252,15 +252,18 @@ func _make_tab(tab: String) -> Control:
 				["arrow-left", "تأخير", _move_right],
 				["plus", "فيديو", func(): Media.pick("video", _import)],
 				["volume-x", "كتم", _mute],
-				["snowflake", "تجميد", _freeze]], 6))
+				["snowflake", "تجميد", _freeze]], 5))
 		"montage":
 			box.add_child(UI.toolgrid([
 				["image", "إضافة صورة", func(): Media.pick("image", _import_image)],
+				["layers", "صورة فوق", func(): Media.pick("image", stage.add_image)],
+				["rotate-cw", "بوميرانغ", _boomerang],
+				["check", "التأثير للكل", _look_all],
 				["arrow-right", "قص ما قبل", _trim.bind(true)],
 				["arrow-left", "قص ما بعد", _trim.bind(false)],
 				["rotate-ccw", "عكس الزمن", _reverse],
 				["layers", "انتقال للكل", _trans_all],
-				["library-big", "المكتبة", func(): main.open_library(_import_image)]], 6))
+				["library-big", "المكتبة", func(): main.open_library(_import_image)]], 5))
 			box.add_child(UI.label("مونتاج تلقائي بضغطة", 20, UI.MUTED))
 			var list := []
 			for p in MONTAGE:
@@ -823,6 +826,31 @@ func _still_length(v: float) -> void:
 		return
 	clips[i]["out"] = clips[i]["in"] + v
 	_rebuild()
+
+## المقطع ثم نسخته معكوسة
+func _boomerang() -> void:
+	var i: int = _locate(time)[0]
+	if i < 0:
+		return
+	_snap()
+	var back: Dictionary = clips[i].duplicate(true)
+	back["reverse"] = not back.get("reverse", false)
+	clips.insert(i + 1, back)
+	_rebuild()
+	UI.toast("أضيف الارتداد")
+
+## ينسخ المؤثر والحركة والتكبير من المقطع الحالي إلى البقية
+func _look_all() -> void:
+	var i: int = _locate(time)[0]
+	if i < 0:
+		return
+	_snap()
+	for c in clips:
+		for k in ["fx", "motion", "zoom", "curve"]:
+			if clips[i].has(k) and not (k == "curve" and c.get("freeze", false)):
+				c[k] = clips[i][k]
+	_seek(time)
+	UI.toast("طُبّق على كل المقاطع")
 
 func _duplicate() -> void:
 	var at := _locate(time)
