@@ -100,6 +100,11 @@ func _dot(c: Color) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 func icon(n: String) -> Texture2D:
+	if n.begins_with("an:"):
+		var frame := AtlasTexture.new()
+		frame.atlas = load("res://stickers/anim/%s.webp" % n.substr(3))
+		frame.region = Rect2(0, 0, 128, 128)
+		return frame
 	if n.begins_with("st:"):
 		return load("res://stickers/%s.webp" % n.substr(3))
 	return load("res://icons/%s.svg" % n)

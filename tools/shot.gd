@@ -220,4 +220,15 @@ func _ready() -> void:
 	for id in P.ids():
 		P.remove(id)
 	print("REOPEN back_home=", not main.screen.has_method("_leave"), " deleted=", before, " left=", P.ids().size())
+	main.open_editor("video", "fake.mp4", "sticker")
+	ed = main.screen
+	await _wait(3.0)
+	var moving: Node2D = ed.stage.add_icon("an:" + load("res://scripts/animated.gd").LIST.keys()[0])
+	moving.start = 0.0
+	ed._seek(1.0)
+	await _wait(0.8)
+	await _save("27_anim_a")
+	ed._seek(1.5)
+	await _wait(0.5)
+	await _save("28_anim_b")
 	get_tree().quit()

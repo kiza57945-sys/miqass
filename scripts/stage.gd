@@ -23,6 +23,7 @@ const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "
 
 var vp := SubViewport.new()
 var back := ColorRect.new()
+const Animated := preload("res://scripts/animated.gd")
 const Stickers := preload("res://scripts/stickers.gd")
 var captions := preload("res://scripts/caption_view.gd").new()
 var decor := preload("res://scripts/decor.gd").new()
@@ -130,7 +131,7 @@ func add_template(t: Dictionary) -> Node2D:
 func add_icon(icon_name: String) -> Node2D:
 	var it: Node2D = Overlay.new()
 	it.icon_name = icon_name
-	if icon_name.begins_with("st:"):
+	if icon_name.begins_with("st:") or icon_name.begins_with("an:"):
 		it.color = Color.WHITE
 	it.anim = 2
 	return _spawn(it)
@@ -260,6 +261,23 @@ func text_tools(video := false) -> VBoxContainer:
 	return box
 
 ## أدوات العنصر المحدد
+func _sticker_grid(codes: Array, kind: String) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for code in codes:
+		var b := Button.new()
+		b.icon = UI.icon(kind + code)
+		b.expand_icon = true
+		b.flat = true
+		b.custom_minimum_size = Vector2(104, 96)
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			b.add_theme_color_override(k, Color.WHITE)
+		b.pressed.connect(add_icon.bind(kind + code))
+		grid.add_child(b)
+	return grid
+
+## أدوات العنصر المحدد
 func _item_tools() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_child(UI.strip([["تكرار العنصر", _clone, "copy"], ["للأمام", _front, "layers"], ["توسيط", _center, "target"]]))
@@ -315,22 +333,11 @@ func sticker_tools(video := false) -> VBoxContainer:
 	for k in Overlay.CTA:
 		ctas.append([Overlay.CTA[k][0], add_icon.bind("cta:" + k), Overlay.CTA[k][2]])
 	box.add_child(UI.strip(ctas))
+	box.add_child(UI.label("متحركة", 20, UI.MUTED))
+	box.add_child(_sticker_grid(Animated.LIST.keys(), "an:"))
 	for group in Stickers.GROUPS:
 		box.add_child(UI.label(group, 20, UI.MUTED))
-		var grid := GridContainer.new()
-		grid.columns = 6
-		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		for code in Stickers.GROUPS[group]:
-			var b := Button.new()
-			b.icon = UI.icon("st:" + code)
-			b.expand_icon = true
-			b.flat = true
-			b.custom_minimum_size = Vector2(104, 96)
-			for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
-				b.add_theme_color_override(k, Color.WHITE)
-			b.pressed.connect(add_icon.bind("st:" + code))
-			grid.add_child(b)
-		box.add_child(grid)
+		box.add_child(_sticker_grid(Stickers.GROUPS[group], "st:"))
 	box.add_child(_item_tools())
 	box.add_child(UI.label("Fluent Emoji © Microsoft", 16, UI.MUTED))
 	return box
