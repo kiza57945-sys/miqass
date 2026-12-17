@@ -6,19 +6,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          cat > t.py <<'PY'
-          import json,time,urllib.request,urllib.parse
-          B='https://commons.wikimedia.org/w/api.php?'
-          def go(q,extra=True):
-              p=dict(action='query',format='json',generator='search',gsrnamespace=6,gsrlimit=40,prop='imageinfo',iiprop='url|extmetadata',iiurlwidth=330,iiextmetadatafilter='License',gsrsearch=q,maxlag=None)
-              p.pop('maxlag')
-              r=urllib.request.urlopen(urllib.request.Request(B+urllib.parse.urlencode(p),headers={'User-Agent':'Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)'}),timeout=30).read()
-              d=json.loads(r)
-              pages=d.get('query',{}).get('pages',{}).values()
-              lic=[(x['imageinfo'][0].get('extmetadata') or {}).get('License',{}).get('value') for x in pages if 'imageinfo' in x]
-              print(q,'| error' if 'error' in d else '', d.get('error',{}).get('code',''), len(lic), lic)
-              for x in list(pages)[:1]: print(x['imageinfo'][0].get('thumburl'))
-          for q in ['desert','desert filetype:bitmap','desert cc-zero','desert incategory:CC-Zero']:
-              go(q); time.sleep(3)
-          PY
-          python3 t.py
+          UA='Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)'
+          for i in 1 2 3 4 5; do sleep 20; echo "COMMONS $(curl -s -A "$UA" 'https://commons.wikimedia.org/w/api.php?action=query&format=json&list=search&srnamespace=6&srlimit=2&srsearch=desert' | head -c 300)"; done
+          echo "CLEVELAND $(curl -s -A "$UA" 'https://openaccess-api.clevelandart.org/api/artworks/?q=desert&cc0=1&has_image=1&limit=2&fields=images' | head -c 900)"
