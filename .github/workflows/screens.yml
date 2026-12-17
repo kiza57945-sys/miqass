@@ -15,7 +15,7 @@ jobs:
               r=urllib.request.urlopen(urllib.request.Request(B+urllib.parse.urlencode(p),headers={'User-Agent':'Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)'}),timeout=30).read()
               d=json.loads(r)
               pages=d.get('query',{}).get('pages',{}).values()
-              lic=[x['imageinfo'][0].get('extmetadata',{}).get('License',{}).get('value') for x in pages if 'imageinfo' in x]
+              lic=[(x['imageinfo'][0].get('extmetadata') or {}).get('License',{}).get('value') for x in pages if 'imageinfo' in x]
               print(q,'| error' if 'error' in d else '', d.get('error',{}).get('code',''), len(lic), lic)
               for x in list(pages)[:1]: print(x['imageinfo'][0].get('thumburl'))
           for q in ['desert','desert filetype:bitmap','desert cc-zero','desert incategory:CC-Zero']:
