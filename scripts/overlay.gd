@@ -29,6 +29,18 @@ const DECOS := [
 ]
 const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج", "تلألؤ", "ظهور بتكبير", "انزلاق", "صعود", "ضربة", "تمايل"]
 
+## ملصقات التفاعل: [النص، النص بعد الضغط، الأيقونة، اللون]
+const CTA := {
+	"follow": ["متابعة", "تتابعه", "user-plus", "d7261e"],
+	"subscribe": ["اشترك", "تم الاشتراك", "circle-play", "d7261e"],
+	"bell": ["فعّل الجرس", "تم التفعيل", "bell", "f2b705"],
+	"like": ["إعجاب", "أعجبك", "thumbs-up", "1877f2"],
+	"share": ["مشاركة", "شكراً لك", "share-2", "1f7a5c"],
+	"comment": ["علّق برأيك", "بانتظارك", "message-circle", "222222"],
+}
+var opacity := 1.0
+var _cta_icon: TextureRect
+var _cta_done := false
 var text := "اكتب هنا"
 var icon_name := ""
 var style := 0
@@ -74,7 +86,10 @@ func refresh() -> void:
 	flourish = false
 	var d: Dictionary = DECOS[style]
 	_tint = color if custom else d["color"]
-	if icon_name != "":
+	_cta_icon = null
+	if icon_name.begins_with("cta:"):
+		_build_cta()
+	elif icon_name != "":
 		_tint = color if custom else UI.GOLD
 		var t := TextureRect.new()
 		t.texture = UI.icon(icon_name)
@@ -122,6 +137,29 @@ func refresh() -> void:
 	body.position = -body.size / 2
 	queue_redraw()
 
+func _build_cta() -> void:
+	var c: Array = CTA[icon_name.substr(4)]
+	var ink := Color.BLACK if c[3] == "f2b705" else Color.WHITE
+	label = Label.new()
+	label.add_theme_font_override("font", UI.font_black)
+	label.add_theme_font_size_override("font_size", 52)
+	label.add_theme_color_override("font_color", ink)
+	label.text = c[1] if _cta_done else c[0]
+	label.reset_size()
+	_cta_icon = TextureRect.new()
+	_cta_icon.texture = UI.icon("check" if _cta_done and c[2] != "bell" else c[2])
+	_cta_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cta_icon.size = Vector2(60, 60)
+	_cta_icon.pivot_offset = Vector2(30, 6)
+	_cta_icon.modulate = ink
+	var wide := UI.font_black.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x
+	label.size.x = wide
+	body.size = Vector2(wide + 150, 100)
+	_cta_icon.position = Vector2(body.size.x - 88, 20)
+	label.position = Vector2(34, (100 - label.size.y) / 2.0)
+	body.add_child(label)
+	body.add_child(_cta_icon)
+
 func _orn(glyph: String, d: Dictionary, size: int) -> Label:
 	var l := Label.new()
 	l.label_settings = _settings(d, size, UI.symbols, _tint)
@@ -136,6 +174,13 @@ func half_size() -> Vector2:
 func _draw() -> void:
 	if body == null:
 		return
+	if icon_name.begins_with("cta:"):
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color("555555") if _cta_done and icon_name != "cta:bell" else Color(CTA[icon_name.substr(4)][3])
+		pill.set_corner_radius_all(50)
+		pill.shadow_color = Color(0, 0, 0, 0.4)
+		pill.shadow_size = 8
+		draw_style_box(pill, Rect2(body.position, body.size))
 	var deco: Dictionary = DECOS[style]
 	if icon_name == "" and deco.has("bg"):
 		var box := StyleBoxFlat.new()
@@ -156,6 +201,12 @@ func _draw() -> void:
 
 func apply_time(t: float) -> void:
 	var u := t - start
+	if _cta_icon != null or icon_name.begins_with("cta:"):
+		# بعد ثانية ونصف «يُضغط» الزر وتتغير حالته
+		var done := fmod(maxf(u, 0.0), 4.0) > 1.5
+		if done != _cta_done:
+			_cta_done = done
+			refresh()
 	visible = u >= 0.0 and u <= length
 	position = base_pos
 	rotation = base_rot
@@ -206,3 +257,10 @@ func apply_time(t: float) -> void:
 			scale *= 1.0 + 1.6 * (1.0 - k) * (1.0 - k)
 			modulate.a = k
 		15: rotation += sin(u * 2.5) * 0.07
+	if icon_name.begins_with("cta:"):
+		var press := absf(fmod(maxf(u, 0.0), 4.0) - 1.5)
+		if press < 0.15:
+			scale *= 0.88 + 0.8 * press
+		if icon_name == "cta:bell" and _cta_icon:
+			_cta_icon.rotation = sin(u * 18.0) * 0.45 * maxf(0.0, sin(u * 2.5))
+	modulate.a *= opacity

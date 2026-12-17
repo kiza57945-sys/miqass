@@ -1,6 +1,7 @@
 extends Control
 
 const Packs := preload("res://scripts/packs.gd")
+const Trends := preload("res://scripts/trends.gd")
 const Projects := preload("res://scripts/projects.gd")
 var projects_page: ScrollContainer
 var edit_page: VBoxContainer
@@ -131,6 +132,23 @@ func _templates() -> ScrollContainer:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 14)
 	sc.add_child(col)
+	col.add_child(UI.label("الرائجة", 28, UI.GOLD))
+	var cards := GridContainer.new()
+	cards.columns = 2
+	cards.add_theme_constant_override("h_separation", 12)
+	cards.add_theme_constant_override("v_separation", 12)
+	for t in Trends.LIST:
+		var card := UI.button(t["n"], _use_trend.bind(t), UI.CARD)
+		card.icon = load("res://templates/%s.jpg" % t["id"])
+		card.expand_icon = true
+		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		card.custom_minimum_size.y = 500
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			card.add_theme_color_override(k, Color.WHITE)
+		cards.add_child(card)
+	col.add_child(cards)
 	for section in [["صناع المحتوى", Packs.CREATOR], ["التاريخ والوثائقيات", Packs.HISTORY]]:
 		col.add_child(UI.label(section[0], 28, UI.GOLD))
 		var grid := GridContainer.new()
@@ -145,6 +163,11 @@ func _templates() -> ScrollContainer:
 			grid.add_child(b)
 		col.add_child(grid)
 	return sc
+
+func _use_trend(t: Dictionary) -> void:
+	Media.pick("video", func(path):
+		main.pending_trend = t
+		main.open_editor("video", path, "edit"))
 
 func _use_template(t: Dictionary) -> void:
 	Media.pick("video", func(path):

@@ -3,7 +3,7 @@ extends RefCounted
 
 const DIR := "user://projects"
 const PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette", "blur", "bars", "grain", "fx"]
-const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length"]
+const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length", "opacity"]
 
 static func new_id() -> String:
 	return str(int(Time.get_unix_time_from_system() * 1000.0))
@@ -54,17 +54,24 @@ static func stage_data(stage: Control) -> Dictionary:
 		var v = stage.mat.get_shader_parameter(k)
 		if v != null:
 			params[k] = v
-	return {"items": items, "params": params, "canvas": [stage.vp.size.x, stage.vp.size.y], "blur_fill": stage.fill.visible}
+	return {"items": items, "params": params, "canvas": [stage.vp.size.x, stage.vp.size.y], "blur_fill": stage.fill.visible,
+		"back": stage.back.color.to_html(), "decor": [stage.decor.frame, stage.decor.progress, stage.decor.fade, stage.decor.countdown]}
 
 static func apply_stage(stage: Control, data: Dictionary) -> void:
 	for k in data.get("params", {}):
 		var v = data.params[k]
 		stage.set_param(k, int(v) if k == "fx" else v)
 	stage.fill.visible = data.get("blur_fill", false)
+	stage.back.color = Color(data.get("back", "000000"))
+	var dc: Array = data.get("decor", [0, false, false, false])
+	stage.decor.frame = int(dc[0])
+	stage.decor.progress = dc[1]
+	stage.decor.fade = dc[2]
+	stage.decor.countdown = dc[3]
 	for d in data.get("items", []):
 		var it: Node2D = stage.Overlay.new()
 		for k in ITEM_KEYS:
-			it.set(k, int(d[k]) if k in ["style", "anim"] else d[k])
+			it.set(k, int(d[k]) if k in ["style", "anim"] else d.get(k, 1.0))
 		it.color = Color(d.color)
 		it.base_pos = Vector2(d.x, d.y)
 		stage.vp.add_child(it)

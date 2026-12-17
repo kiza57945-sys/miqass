@@ -25,6 +25,7 @@ var vp := SubViewport.new()
 var back := ColorRect.new()
 const Stickers := preload("res://scripts/stickers.gd")
 var captions := preload("res://scripts/caption_view.gd").new()
+var decor := preload("res://scripts/decor.gd").new()
 var fill := TextureRect.new() # خلفية مموهة تملأ الفراغ حول الفيديو
 var media := TextureRect.new()
 var mat := ShaderMaterial.new()
@@ -59,6 +60,7 @@ func _init() -> void:
 	vp.add_child(fill)
 	vp.add_child(media)
 	vp.add_child(captions)
+	vp.add_child(decor)
 	add_child(vp)
 	view.texture = vp.get_texture()
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -76,6 +78,7 @@ func set_canvas(s: Vector2i) -> void:
 	fill.position = Vector2.ZERO
 	fill.size = s
 	captions.layout(s)
+	decor.size = s
 	media.position = Vector2.ZERO
 	media.size = s
 	media.pivot_offset = Vector2(s) / 2
@@ -98,6 +101,7 @@ func _spawn(it: Node2D) -> Node2D:
 	it.start = time
 	vp.add_child(it)
 	vp.move_child(captions, -1)
+	vp.move_child(decor, -1)
 	items.append(it)
 	select(it)
 	it.apply_time(time)
@@ -148,6 +152,8 @@ func set_time(t: float) -> void:
 	time = t
 	mat.set_shader_parameter("t", t)
 	media.scale = Vector2.ONE * zoom
+	decor.time = t
+	decor.queue_redraw()
 	for it in items:
 		it.apply_time(t)
 
@@ -250,7 +256,39 @@ func text_tools(video := false) -> VBoxContainer:
 	box.add_child(UI.label("اللون", 20, UI.MUTED))
 	box.add_child(UI.swatches(func(c): _set_color(c)))
 	_size_sliders(box)
+	box.add_child(_item_tools())
 	return box
+
+## أدوات العنصر المحدد
+func _item_tools() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_child(UI.strip([["تكرار العنصر", _clone, "copy"], ["للأمام", _front, "layers"], ["توسيط", _center, "target"]]))
+	box.add_child(UI.slider("الشفافية", 0.1, 1.0, 1.0, func(v): _change("opacity", v)))
+	return box
+
+func _clone() -> void:
+	if current == null:
+		return
+	var src := current
+	var it: Node2D = Overlay.new()
+	for k in ["text", "icon_name", "style", "anim", "custom", "color", "base_scale", "base_rot", "start", "length", "opacity"]:
+		it.set(k, src.get(k))
+	_spawn(it)
+	it.base_pos = src.base_pos + Vector2(40, 40)
+	it.apply_time(time)
+
+func _front() -> void:
+	if current:
+		vp.move_child(current, -1)
+		vp.move_child(captions, -1)
+		vp.move_child(decor, -1)
+		items.erase(current)
+		items.append(current)
+
+func _center() -> void:
+	if current:
+		current.base_pos = Vector2(vp.size) / 2.0
+		current.apply_time(time)
 
 func _template_strip(pack: Array) -> ScrollContainer:
 	var list := []
@@ -272,6 +310,12 @@ func _icon_strip(names: Array) -> ScrollContainer:
 func sticker_tools(video := false) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
+	box.add_child(UI.label("تفاعل متحرك", 20, UI.MUTED))
+	var ctas := []
+	for k in Overlay.CTA:
+		ctas.append([Overlay.CTA[k][0], add_icon.bind("cta:" + k), Overlay.CTA[k][2]])
+	box.add_child(UI.strip(ctas))
+	box.add_child(_item_tools())
 	for group in Stickers.GROUPS:
 		box.add_child(UI.label(group, 20, UI.MUTED))
 		var grid := GridContainer.new()

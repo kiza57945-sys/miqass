@@ -3,6 +3,7 @@ extends Control
 
 const Stage := preload("res://scripts/stage.gd")
 const Timeline := preload("res://scripts/timeline.gd")
+const Trends := preload("res://scripts/trends.gd")
 const Projects := preload("res://scripts/projects.gd")
 const CaptionsPanel := preload("res://scripts/captions_panel.gd")
 var project_id := ""
@@ -137,6 +138,13 @@ func _ready() -> void:
 	if not main.pending_template.is_empty() and not clips.is_empty():
 		stage.add_template(main.pending_template)
 		main.pending_template = {}
+	if not main.pending_trend.is_empty() and not clips.is_empty():
+		for c in clips:
+			c["motion"] = main.pending_trend["motion"]
+			c["trans"] = main.pending_trend["trans"]
+		Trends.apply(stage, main.pending_trend)
+		main.pending_trend = {}
+		_seek(0.0)
 
 func _draw() -> void:
 	UI.backdrop(self, size)
@@ -219,6 +227,9 @@ func _make_tab(tab: String) -> Control:
 				["copy", "تكرار", _duplicate],
 				["mirror-rectangular", "عكس", _mirror],
 				["activity", "الحركة", _show_sub.bind("motion")],
+				["rotate-cw", "تدوير", _turn],
+				["mirror-rectangular", "قلب رأسي", _vflip],
+				["zoom-in", "تكبير", _show_sub.bind("zoom")],
 				["arrow-right", "تقديم", _move_left],
 				["arrow-left", "تأخير", _move_right],
 				["plus", "فيديو", func(): Media.pick("video", _import)],
@@ -229,6 +240,8 @@ func _make_tab(tab: String) -> Control:
 			for i in MOTIONS.size():
 				list.append([MOTIONS[i], _set_clip.bind("motion", i), "activity"])
 			box.add_child(UI.strip(list))
+		"zoom":
+			box.add_child(UI.slider("تكبير المقطع", 1.0, 3.0, 1.0, _zoom_clip))
 		"audio":
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
@@ -280,6 +293,19 @@ func _make_tab(tab: String) -> Control:
 			for r in [["9:16", Vector2i(720, 1280), "rectangle-vertical"], ["1:1", Vector2i(720, 720), "square"], ["16:9", Vector2i(1280, 720), "rectangle-horizontal"]]:
 				list.append([r[0], _ratio.bind(r[1]), r[2]])
 			box.add_child(UI.strip(list))
+			box.add_child(UI.label("لون الخلفية", 20, UI.MUTED))
+			box.add_child(UI.swatches(func(c): stage.back.color = c))
+			box.add_child(UI.label("الإطار", 20, UI.MUTED))
+			var frames := []
+			for i in stage.decor.FRAMES.size():
+				frames.append([stage.decor.FRAMES[i], _decor.bind("frame", i), "square"])
+			box.add_child(UI.strip(frames))
+			for d in [["progress", "شريط التقدم"], ["fade", "تلاشي البداية والنهاية"], ["countdown", "عد تنازلي 3 2 1"]]:
+				var check := CheckButton.new()
+				check.text = d[1]
+				check.button_pressed = stage.decor.get(d[0])
+				check.toggled.connect(func(on): _decor(d[0], on))
+				box.add_child(check)
 			var blur_bg := CheckButton.new()
 			blur_bg.text = "خلفية مموهة"
 			blur_bg.toggled.connect(func(on): stage.fill.visible = on)
@@ -407,6 +433,7 @@ func _locate(t: float) -> Array:
 	return [-1, 0.0]
 
 func _rebuild() -> void:
+	stage.decor.total = _total()
 	timeline.clips = clips
 	timeline.refresh()
 	_shown = ""
@@ -438,6 +465,40 @@ func _apply_motion(kind: int, local: float, length: float) -> void:
 	m.position = shift
 	m.rotation = angle
 
+func _turn() -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		_set_clip("turn", (int(clips[i].get("turn", 0)) + 1) % 4)
+
+func _vflip() -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		_set_clip("vflip", not clips[i].get("vflip", false))
+
+func _zoom_clip(v: float) -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		clips[i]["zoom"] = v
+		_seek(time)
+
+## يضاف فوق حركة المقطع
+func _apply_transform(c: Dictionary) -> void:
+	var m: TextureRect = stage.media
+	m.flip_v = c.get("vflip", false)
+	var turn := int(c.get("turn", 0))
+	var k: float = c.get("zoom", 1.0)
+	if turn % 2 == 1 and m.texture:
+		var t := m.texture.get_size()
+		var fit := minf(m.size.x / t.x, m.size.y / t.y)
+		var shown := t * fit
+		k *= minf(m.size.x / shown.y, m.size.y / shown.x)
+	m.scale *= k
+	m.rotation += turn * PI / 2.0
+
+func _decor(prop: String, value) -> void:
+	stage.decor.set(prop, value)
+	stage.decor.queue_redraw()
+
 func _source_time(c: Dictionary, local: float) -> float:
 	return c["in"] if c.get("freeze", false) else c["in"] + local * c["speed"]
 
@@ -452,6 +513,7 @@ func _apply_clip(i: int, local: float) -> void:
 	stage.set_param("fx", c["fx"])
 	stage.media.flip_h = c["flip"]
 	_apply_motion(int(c.get("motion", 0)), local, maxf(0.1, _length(c)))
+	_apply_transform(c)
 	var at_src := _source_time(c, local)
 	stage.captions.show_line(_caption_at(c["path"], at_src), at_src)
 	var k := clampf(local / 0.5, 0.0, 1.0)
