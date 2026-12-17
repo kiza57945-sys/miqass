@@ -16,7 +16,9 @@ func pick(kind: String, cb: Callable) -> void:
 		DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, filters, done)
 
 func load_image(path: String) -> Image:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	return decode_image(FileAccess.get_file_as_bytes(path))
+
+func decode_image(bytes: PackedByteArray) -> Image:
 	if bytes.size() < 12:
 		return null
 	var img := Image.new()

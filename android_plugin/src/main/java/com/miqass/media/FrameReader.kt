@@ -18,6 +18,7 @@ class FrameReader(ctx: Context, val path: String) {
     private var position = -1L
     private var last: Bitmap? = null
     private var lastSide = 0
+    private var asked = -1L
 
     init {
         if (path.startsWith("content://")) extractor.setDataSource(ctx, Uri.parse(path), null) else extractor.setDataSource(path)
@@ -39,7 +40,9 @@ class FrameReader(ctx: Context, val path: String) {
     /** أول إطار وقته عند us أو بعده */
     fun frame(us: Long, maxSide: Int): Bitmap? {
         val cached = last
-        if (cached != null && maxSide == lastSide && us <= position && position - us < 60_000) return cached
+        val back = us < asked
+        asked = us
+        if (cached != null && !back && maxSide == lastSide && us <= position && position - us < 60_000) return cached
         // نقفز فقط عند الرجوع للخلف أو القفز البعيد
         if (us < position || us - position > 2_000_000) {
             extractor.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)

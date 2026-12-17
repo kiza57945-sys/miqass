@@ -16,6 +16,10 @@ const TRANSITIONS := [["بدون", "x"], ["تلاشي", "contrast"], ["زووم"
 	["دوران", "rotate-cw"], ["ضبابي", "droplet"], ["تشويش", "activity"]]
 ## [الاسم، طول اللقطة بالثواني]
 const MONTAGE := [["إيقاع سريع", 1.0], ["متوسط", 2.0], ["سينمائي هادئ", 3.5]]
+## منحنيات السرعة: سرعات نسبية لأجزاء متساوية من المقطع، ومدته لا تتغير
+const CURVES := [["ثابتة", []], ["بطل المونتاج", [2.2, 2.2, 0.35, 0.35, 2.2, 2.2]], ["تسارع", [0.3, 0.6, 1.0, 1.6, 2.5]],
+	["تباطؤ", [2.5, 1.6, 1.0, 0.6, 0.3]], ["ومضة", [0.4, 3.0, 0.4, 3.0, 0.4]], ["لقطة بطيئة", [3.0, 3.0, 0.2, 0.2, 3.0, 3.0]]]
+var bpm := 120.0
 
 var main: Control
 var source := ""
@@ -143,12 +147,21 @@ func _ready() -> void:
 		stage.add_template(main.pending_template)
 		main.pending_template = {}
 	if not main.pending_trend.is_empty() and not clips.is_empty():
-		for c in clips:
-			c["motion"] = main.pending_trend["motion"]
-			c["trans"] = main.pending_trend["trans"]
-		Trends.apply(stage, main.pending_trend)
+		apply_trend(main.pending_trend)
 		main.pending_trend = {}
-		_seek(0.0)
+
+func apply_trend(t: Dictionary) -> void:
+	if t.has("shot"):
+		_auto_montage(t["shot"])
+	for c in clips:
+		if not t.has("shot"):
+			c["motion"] = t["motion"]
+			c["trans"] = t["trans"]
+		if t.has("curve") and not c.get("freeze", false):
+			c["curve"] = t["curve"]
+	Trends.apply(stage, t)
+	_rebuild()
+	_seek(0.0)
 
 func _draw() -> void:
 	UI.backdrop(self, size)
@@ -246,12 +259,16 @@ func _make_tab(tab: String) -> Control:
 				["arrow-right", "قص ما قبل", _trim.bind(true)],
 				["arrow-left", "قص ما بعد", _trim.bind(false)],
 				["rotate-ccw", "عكس الزمن", _reverse],
-				["layers", "انتقال للكل", _trans_all]], 5))
+				["layers", "انتقال للكل", _trans_all],
+				["library-big", "المكتبة", func(): main.open_library(_import_image)]], 6))
 			box.add_child(UI.label("مونتاج تلقائي بضغطة", 20, UI.MUTED))
 			var list := []
 			for p in MONTAGE:
 				list.append([p[0], _auto_montage.bind(p[1]), "wand-sparkles"])
 			box.add_child(UI.strip(list))
+			box.add_child(UI.label("مونتاج على إيقاع الأغنية", 20, UI.MUTED))
+			box.add_child(UI.slider("BPM", 60.0, 180.0, bpm, func(v): bpm = v))
+			box.add_child(UI.button("قطّع على الإيقاع", _beat_montage, UI.ACCENT, "drum"))
 			box.add_child(UI.slider("مدة الصورة", 0.5, 10.0, 3.0, _still_length))
 		"motion":
 			var list := []
@@ -304,6 +321,11 @@ func _make_tab(tab: String) -> Control:
 			for sp in [0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0]:
 				list.append(["%sx" % sp, _set_clip.bind("speed", sp), "gauge"])
 			box.add_child(UI.strip(list))
+			box.add_child(UI.label("منحنيات السرعة", 20, UI.MUTED))
+			var curves := []
+			for i in CURVES.size():
+				curves.append([CURVES[i][0], _set_curve.bind(i), "spline"])
+			box.add_child(UI.strip(curves))
 			box.add_child(UI.label("تغيير السرعة يكتم صوت المقطع", 20, UI.MUTED))
 		_:
 			var list := []
@@ -519,24 +541,43 @@ func _decor(prop: String, value) -> void:
 func _source_time(c: Dictionary, local: float) -> float:
 	if c.get("freeze", false):
 		return c["in"]
+	var passed: float = local * c["speed"]
+	var curve := int(c.get("curve", 0))
+	if curve > 0:
+		var span: float = c["out"] - c["in"]
+		passed = span * _warp(clampf(passed / span, 0.0, 1.0), CURVES[curve][1])
 	if c.get("reverse", false):
-		return maxf(c["in"], c["out"] - local * c["speed"] - 0.001)
-	return c["in"] + local * c["speed"]
+		return maxf(c["in"], c["out"] - passed - 0.001)
+	return c["in"] + passed
+
+## نسبة ما مضى من المصدر عند النسبة u من مدة المقطع
+func _warp(u: float, profile: Array) -> float:
+	var total := 0.0
+	var done := 0.0
+	for i in profile.size():
+		total += profile[i]
+		done += profile[i] * clampf(u * profile.size() - i, 0.0, 1.0)
+	return done / total
 
 ## الصوت يُحذف من الصور والمقاطع المجمدة والمعكوسة
 func _silent(c: Dictionary) -> bool:
-	return c.get("mute", false) or c.get("freeze", false) or c.get("reverse", false)
+	return c.get("mute", false) or c.get("freeze", false) or c.get("reverse", false) or int(c.get("curve", 0)) > 0
 
 ## يقسم المقطع بعد local ثانية من بدايته إلى [الأول، الثاني] بترتيب العرض
 func _cut(c: Dictionary, local: float) -> Array:
 	var first := c.duplicate()
 	var second := c.duplicate()
+	if c.get("freeze", false): # اللقطة الثابتة نفسها في الجزأين
+		first["out"] = c["in"] + local
+		second["out"] = c["out"] - local
+		return [first, second]
+	var at := _source_time(c, local)
+	first.erase("curve") # المنحنى يخص المقطع كاملاً
+	second.erase("curve")
 	if c.get("reverse", false):
-		var at: float = c["out"] - local * c["speed"]
 		first["in"] = at
 		second["out"] = at
 	else:
-		var at: float = c["in"] + local * c["speed"]
 		first["out"] = at
 		second["in"] = at
 	return [first, second]
@@ -660,11 +701,11 @@ func _cut_here() -> Array:
 	var at := _locate(time)
 	if at[0] < 0:
 		return []
-	var length := _length(clips[at[0]])
-	if at[1] < 0.2 or length - at[1] < 0.2:
+	var parts := _cut(clips[at[0]], at[1])
+	if _length(parts[0]) < 0.2 or _length(parts[1]) < 0.2:
 		UI.toast("المكان قريب جداً من طرف المقطع")
 		return []
-	return [at[0], _cut(clips[at[0]], at[1])]
+	return [at[0], parts]
 
 func _split() -> void:
 	var cut := _cut_here()
@@ -720,6 +761,8 @@ func _auto_montage(shot: float) -> void:
 		var rest: Dictionary = c.duplicate()
 		while not rest.get("image", false) and _length(rest) > shot * 1.5:
 			var parts := _cut(rest, shot)
+			if _length(parts[0]) < 0.1 or _length(parts[1]) < 0.1:
+				break
 			out.append(parts[0])
 			rest = parts[1]
 		out.append(rest)
@@ -732,6 +775,19 @@ func _auto_montage(shot: float) -> void:
 	time = 0.0
 	_rebuild()
 	UI.toast("مونتاج جاهز: %d لقطة. زر التراجع يعيد الأصل" % clips.size())
+
+func _set_curve(i: int) -> void:
+	var at := _locate(time)
+	if at[0] < 0 or clips[at[0]].get("freeze", false):
+		UI.toast("اختر مقطع فيديو")
+		return
+	_set_clip("curve", i)
+	if i > 0:
+		UI.toast("منحنى «%s». المقطع بلا صوت" % CURVES[i][0])
+
+## لقطة كل ضربتين من إيقاع الأغنية
+func _beat_montage() -> void:
+	_auto_montage(120.0 / bpm)
 
 # ---------- الصور ----------
 

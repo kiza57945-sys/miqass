@@ -11,6 +11,8 @@ var progress := 0.0
 var shown := 0.0
 var booting := true
 var screen: Control
+var library: Control
+const Library := preload("res://scripts/library.gd")
 var pending_trend := {}
 var pending_template := {} # قالب اختير من صفحة القوالب
 
@@ -37,6 +39,9 @@ func _notification(what: int) -> void:
 func _back() -> void:
 	if booting or screen == null:
 		return
+	if is_instance_valid(library) and not library.is_queued_for_deletion():
+		library.close()
+		return
 	if not screen.has_method("_leave"):
 		get_tree().quit()
 	elif not (screen.get("busy") == true or screen.get("_busy") == true):
@@ -55,6 +60,18 @@ func show_screen(node: Control) -> void:
 	add_child(node)
 	node.modulate.a = 0.0
 	node.create_tween().tween_property(node, "modulate:a", 1.0, 0.3)
+
+## تفتح فوق الشاشة الحالية حتى لا يضيع ما في المحرر
+func open_library(on_pick: Callable) -> void:
+	library = Library.new()
+	library.on_pick = on_pick
+	library.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var under := screen
+	under.hide()
+	library.closed = func():
+		if is_instance_valid(under):
+			under.show()
+	add_child(library)
 
 func go_home() -> void:
 	var h: Control = load("res://scripts/home.gd").new()
