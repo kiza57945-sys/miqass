@@ -192,11 +192,24 @@ func find(query: String) -> void:
 	var url := API + query.uri_encode()
 	if source == "commons":
 		url = COMMONS + (query + COMMONS_FILTER).uri_encode()
-	if _request.request(url, HEADERS) != OK:
-		status.text = "لا يوجد اتصال. استخدم «محفوظاتي» أو «خلفيات»"
-		return
-	var r: Array = await _request.request_completed
-	if gen != _generation:
+	var r: Array = []
+	var busy := false
+	# بحث ويكيميديا يردّ أحياناً بأنه مشغول، فنعيد المحاولة
+	for attempt in 5:
+		if _request.request(url, HEADERS) != OK:
+			status.text = "لا يوجد اتصال. استخدم «محفوظاتي» أو «خلفيات»"
+			return
+		r = await _request.request_completed
+		if gen != _generation:
+			return
+		busy = source == "commons" and r[3].get_string_from_utf8().contains("cirrussearch-too-busy")
+		if not busy:
+			break
+		await get_tree().create_timer(2.0).timeout
+		if gen != _generation:
+			return
+	if busy:
+		status.text = "ويكيميديا مشغولة الآن. حاول ثانية أو اختر Openverse"
 		return
 	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
 		status.text = "بلغت حد البحث المجاني، حاول بعد قليل" if r[1] == 429 else "تعذر الاتصال. استخدم «محفوظاتي» أو «خلفيات»"

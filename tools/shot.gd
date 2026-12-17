@@ -315,7 +315,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	main.library.toggle_source()
 	main.library.find("desert")
-	await _wait(14.0)
+	await _wait(20.0)
 	print("COMMONS results=", main.library.results, " status=", main.library.status.text)
 	await _save("39_commons")
 	if main.library.results > 0:
