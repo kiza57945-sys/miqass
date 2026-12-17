@@ -220,7 +220,9 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     private fun mux(segments: JSONArray, music: String, musicVol: Float, origVol: Float) {
         val total = frameIndex * 1_000_000L / fps
         val mixFile = "$outFile.mix.m4a"
-        val needMix = (music.isNotEmpty() && (origVol > 0.01f || musicVol != 1f)) || (music.isEmpty() && origVol != 1f)
+        var custom = false
+        for (i in 0 until segments.length()) if (segments.getJSONObject(i).optDouble("vol", 1.0) != 1.0) custom = true
+        val needMix = (music.isNotEmpty() && (origVol > 0.01f || musicVol != 1f)) || (music.isEmpty() && (origVol != 1f || custom))
         var music = music
         var mixed = false
         if (needMix) try {
@@ -232,7 +234,7 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
                     val s = segments.getJSONObject(i)
                     val from = (s.getDouble("in") * 1e6).toLong()
                     val to = (s.getDouble("out") * 1e6).toLong()
-                    if (s.getDouble("speed") == 1.0 && !s.optBoolean("mute")) tracks.add(MixTrack(s.getString("path"), from, to, at, origVol, false))
+                    if (s.getDouble("speed") == 1.0 && !s.optBoolean("mute")) tracks.add(MixTrack(s.getString("path"), from, to, at, origVol * s.optDouble("vol", 1.0).toFloat(), false))
                     at += ((to - from) / s.getDouble("speed")).toLong()
                 }
             }
