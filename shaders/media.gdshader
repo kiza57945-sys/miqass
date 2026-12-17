@@ -14,6 +14,8 @@ uniform float chroma_blue = 0.0; // 0 أخضر، 1 أزرق
 // 1 glitch, 2 VHS, 3 RGB, 4 بكسل, 5 وميض, 6 مرآة, 7 اهتزاز, 8 نبض, 9 فيلم قديم, 10 زووم ضبابي, 11 تسريب ضوء, 12 ثلج, 13 تموج, 14 أربع نسخ, 15 بريق
 uniform int fx = 0;
 uniform float t = 0.0;
+uniform sampler2D next_tex : filter_linear;
+uniform float next_mix = 0.0; // مزج الإطار التالي لمعاينة أسلس
 uniform float tint = 1.0;
 
 float rnd(float n) { return fract(sin(n * 91.7) * 43758.5); }
@@ -33,6 +35,7 @@ void fragment() {
 	if (fx == 13) uv.x += sin(uv.y * 28.0 + t * 4.0) * 0.008;
 	if (fx == 14) uv = fract(uv * 2.0);
 	vec4 c = texture(TEXTURE, uv);
+	if (next_mix > 0.0) c = mix(c, texture(next_tex, uv), next_mix);
 	if (fx == 10) {
 		float power = 0.04 * pow(abs(sin(t * 3.0)), 4.0) + 0.006;
 		vec3 sum = vec3(0.0);
