@@ -322,4 +322,17 @@ func _ready() -> void:
 		main.library.grid.get_child(0).pressed.emit()
 		await _wait(14.0)
 	print("SAVED after commons=", DirAccess.get_files_at("user://library").size())
+	# تنزيل المكتبة ثم البحث دون إنترنت (عنوان لا يستجيب)
+	main.open_library(func(path): print("PICKED ", path))
+	await _wait(0.5)
+	await main.library.download_pack()
+	await _wait(0.5)
+	print("PACK status=", main.library.status.text, " files=", main.library._local("").size())
+	await _save("40_pack")
+	main.library.api = "http://127.0.0.1:9/?q="
+	for q in ["صحراء", "قهوه", "Sky"]:
+		main.library.find(q)
+		await _wait(2.0)
+		print("OFFLINE ", q, " results=", main.library.results, " status=", main.library.status.text)
+	await _save("41_offline")
 	get_tree().quit()

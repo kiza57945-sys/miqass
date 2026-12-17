@@ -6,6 +6,8 @@ const API := "https://api.openverse.org/v1/images/?license=cc0,pdm&page_size=12&
 ## الملك العام و CC0 فقط: لا تحتاج إذناً ولا نسبة
 const COMMONS := "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url&iiurlwidth=330&gsrsearch="
 const COMMONS_FILTER := " filetype:bitmap haswbstatement:P275=Q6938433|P6216=Q19652"
+const INDEX := DIR + "/index.json" # اسم الملف ← كلمات البحث
+const PER_IDEA := 6
 const HEADERS := ["User-Agent: Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)"]
 const IDEAS := [["طبيعة", "nature"], ["سماء", "sky"], ["مدينة", "city"], ["ورد", "flowers"], ["صحراء", "desert"], ["قهوة", "coffee"]]
 const GRADIENTS := [["ffb347", "1a1a40"], ["ff5f9e", "2b1055"], ["00c6a7", "0b1d3a"], ["f2b705", "0b0b0b"], ["7f7fd5", "91eae4"], ["d7261e", "1a0505"]]
@@ -15,6 +17,8 @@ var closed := Callable()
 var source := "openverse" # أو commons
 var _source_button: Button
 var results := 0 # عدد نتائج آخر بحث
+var api := API
+var commons := COMMONS
 var search := LineEdit.new()
 var grid := GridContainer.new()
 var status := UI.label("", 20, UI.MUTED)
@@ -54,6 +58,7 @@ func _ready() -> void:
 	for i in IDEAS:
 		ideas.append([i[0], find.bind(i[1])])
 	v.add_child(UI.strip(ideas))
+	v.add_child(UI.button("حمّل المكتبة للبحث دون إنترنت", download_pack, UI.ACCENT, "cloud-download"))
 	var tools := UI.strip([
 		["محفوظاتي", show_saved, "folder-open"],
 		["خلفيات", show_backgrounds, "palette"],
@@ -110,26 +115,124 @@ func _choose(path: String) -> void:
 		cb.call(path)
 
 ## يحفظ الصورة في المكتبة حتى تبقى متاحة دون إنترنت
-func _keep(img: Image) -> String:
+func _keep(img: Image, tags: Array = []) -> String:
 	var k := 1920.0 / maxi(img.get_width(), img.get_height())
 	if k < 1.0:
 		img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
 	var file := "%s/%d.jpg" % [DIR, Time.get_ticks_usec() + int(Time.get_unix_time_from_system()) * 1000000]
-	return file if img.save_jpg(file, 0.92) == OK else ""
+	if img.save_jpg(file, 0.92) != OK:
+		return ""
+	if not tags.is_empty():
+		var index := _index()
+		index[file.get_file()] = tags
+		var f := FileAccess.open(INDEX, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify(index))
+	return file
 
-func show_saved() -> void:
-	_clear("")
-	var files := Array(DirAccess.get_files_at(DIR)).filter(func(f): return f.ends_with(".jpg"))
+func _index() -> Dictionary:
+	if not FileAccess.file_exists(INDEX):
+		return {}
+	var data = JSON.parse_string(FileAccess.get_file_as_string(INDEX))
+	return data if data is Dictionary else {}
+
+## يوحد أشكال الحروف حتى يطابق «صحرا» و«صحراء» و«قهوه» و«قهوة»
+func _plain(text: String) -> String:
+	var t := text.strip_edges().to_lower()
+	for pair in [["أ", "ا"], ["إ", "ا"], ["آ", "ا"], ["ة", "ه"], ["ى", "ي"], ["ء", ""]]:
+		t = t.replace(pair[0], pair[1])
+	return t.trim_prefix("ال")
+
+## الملفات المحفوظة المطابقة، الأحدث أولاً. البحث الفارغ يعيد الكل
+func _local(query: String) -> Array:
+	var q := _plain(query)
+	var index := _index()
+	var files := Array(DirAccess.get_files_at(DIR)).filter(func(f):
+		if not f.ends_with(".jpg"):
+			return false
+		return q == "" or index.get(f, []).any(func(tag): return _plain(str(tag)).contains(q)))
 	files.sort()
 	files.reverse()
-	if files.is_empty():
-		status.text = "ما تحفظه من البحث أو من هاتفك يظهر هنا ويعمل دون إنترنت"
-	for f in files.slice(0, 60):
+	return files
+
+func _show_files(files: Array) -> void:
+	for f in files.slice(0, 90):
 		var path: String = "%s/%s" % [DIR, f]
 		var img := Image.load_from_file(path)
 		if img:
 			img.resize(240, maxi(1, 240 * img.get_height() / img.get_width()))
 			_cell(ImageTexture.create_from_image(img), _choose.bind(path))
+
+func _offline(query: String) -> void:
+	var files := _local(query)
+	results = files.size()
+	if files.is_empty():
+		status.text = "لا إنترنت، ولا نتيجة في المكتبة المحملة. حمّلها وأنت متصل"
+	else:
+		status.text = "دون إنترنت: %d صورة من مكتبتك" % files.size()
+	_show_files(files)
+
+## ينزّل صوراً لكل قسم مع كلمات بحثها، ويتخطى ما سبق تنزيله
+func download_pack() -> void:
+	if _busy:
+		return
+	_busy = true
+	_generation += 1
+	var ld := UI.loading("نحمّل المكتبة")
+	var have := {}
+	for tags in _index().values():
+		for tag in tags:
+			have[str(tag)] = true
+	var added := 0
+	var failed := false
+	for i in IDEAS.size():
+		if ld.cancelled or not is_inside_tree():
+			break
+		var h := HTTPRequest.new()
+		h.timeout = 20.0
+		add_child(h)
+		var r: Array = []
+		if h.request(api + IDEAS[i][1], HEADERS) == OK:
+			r = await h.request_completed
+		h.queue_free()
+		if r.is_empty() or r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
+			failed = true
+			break
+		var data = JSON.parse_string(r[3].get_string_from_utf8())
+		var list: Array = data.get("results", []) if data is Dictionary else []
+		var got := 0
+		for item in list:
+			if got >= PER_IDEA or ld.cancelled:
+				break
+			var id := "id:%s" % item.get("id", item.get("url", ""))
+			if have.has(id):
+				got += 1
+				continue
+			var img := await _fetch(str(item.get("thumbnail", item.get("url", ""))), 3000000)
+			if img == null:
+				continue
+			var tags: Array = [IDEAS[i][0], IDEAS[i][1], str(item.get("title", "")), id]
+			for t in item.get("tags", []):
+				tags.append(str(t.get("name", "")))
+			if _keep(img, tags) != "":
+				got += 1
+				added += 1
+				have[id] = true
+			ld.set_progress((i + float(got) / PER_IDEA) / IDEAS.size(), "%s: %d" % [IDEAS[i][0], got])
+	ld.queue_free()
+	_busy = false
+	show_saved()
+	if failed:
+		status.text = "انقطع التحميل (%d صورة جديدة). تحقق من الإنترنت ثم أعد المحاولة" % added
+	else:
+		status.text = "أضيفت %d صورة. ابحث فيها الآن ولو دون إنترنت" % added
+
+func show_saved() -> void:
+	_clear("")
+	var files := _local("")
+	if files.is_empty():
+		status.text = "ما تحفظه من البحث أو من هاتفك يظهر هنا ويعمل دون إنترنت"
+	_show_files(files)
 
 func _gradient(i: int, w: int, h: int) -> Image:
 	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
@@ -189,15 +292,20 @@ func find(query: String) -> void:
 	_request = HTTPRequest.new()
 	_request.timeout = 20.0
 	add_child(_request)
-	var url := API + query.uri_encode()
+	# الأقسام الجاهزة تُرسل بالإنجليزية لأن نتائجها أغزر
+	var term := query
+	for idea in IDEAS:
+		if _plain(idea[0]) == _plain(query):
+			term = idea[1]
+	var url := api + term.uri_encode()
 	if source == "commons":
-		url = COMMONS + (query + COMMONS_FILTER).uri_encode()
+		url = commons + (term + COMMONS_FILTER).uri_encode()
 	var r: Array = []
 	var busy := false
 	# بحث ويكيميديا يردّ أحياناً بأنه مشغول، فنعيد المحاولة
 	for attempt in 5:
 		if _request.request(url, HEADERS) != OK:
-			status.text = "لا يوجد اتصال. استخدم «محفوظاتي» أو «خلفيات»"
+			_offline(query)
 			return
 		r = await _request.request_completed
 		if gen != _generation:
@@ -212,7 +320,9 @@ func find(query: String) -> void:
 		status.text = "ويكيميديا مشغولة الآن. حاول ثانية أو اختر Openverse"
 		return
 	if r[0] != HTTPRequest.RESULT_SUCCESS or r[1] != 200:
-		status.text = "بلغت حد البحث المجاني، حاول بعد قليل" if r[1] == 429 else "تعذر الاتصال. استخدم «محفوظاتي» أو «خلفيات»"
+		_offline(query)
+		if r[1] == 429:
+			status.text = "بلغت حد البحث المجاني، هذه نتائج مكتبتك"
 		return
 	var data = JSON.parse_string(r[3].get_string_from_utf8())
 	var list := _parse(data)
@@ -260,6 +370,6 @@ func _download(item: Dictionary) -> void:
 	if img == null:
 		status.text = "تعذر تنزيل الصورة"
 		return
-	var path := _keep(img)
+	var path := _keep(img, [search.text, str(item.get("title", ""))])
 	if path != "":
 		_choose(path)
