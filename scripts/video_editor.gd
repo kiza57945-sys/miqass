@@ -42,6 +42,7 @@ var play_btn: Button
 var badge: Label
 var cats: HBoxContainer
 var _shown := ""
+var _next_shown := ""
 var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
@@ -695,6 +696,22 @@ func _show_texture(file: String) -> void:
 			for t in _thumbs:
 				t.texture = stage.media.texture
 
+## يمزج الإطار التالي بنسبة الموضع بين إطارين، فتبدو المعاينة بأكثر من 5 إطارات
+func _blend_next(frames: Array, i: int, frac: float) -> void:
+	var m: ShaderMaterial = stage.media.material
+	if frac <= 0.02 or i + 1 >= frames.size() or busy:
+		m.set_shader_parameter("next_mix", 0.0)
+		return
+	var file: String = frames[i + 1]
+	if file != _next_shown:
+		var image := Image.load_from_file(file)
+		if image == null:
+			m.set_shader_parameter("next_mix", 0.0)
+			return
+		_next_shown = file
+		m.set_shader_parameter("next_tex", ImageTexture.create_from_image(image))
+	m.set_shader_parameter("next_mix", clampf(frac, 0.0, 1.0))
+
 func _fmt(t: float) -> String:
 	return "%02d:%02d" % [int(t) / 60, int(t) % 60]
 
@@ -712,7 +729,10 @@ func _seek(t: float, from_user := false) -> void:
 	_apply_clip(at[0], at[1])
 	var src := _source_time(c, at[1])
 	var frames: Array = c["frames"]
-	_show_texture(frames[clampi(int(src * PREVIEW_FPS), 0, frames.size() - 1)])
+	var pos := src * PREVIEW_FPS
+	var i := clampi(int(pos), 0, frames.size() - 1)
+	_show_texture(frames[i])
+	_blend_next(frames, i, pos - i if not c.get("freeze", false) else 0.0)
 	stage.set_time(t)
 
 func _toggle_play() -> void:
@@ -1383,6 +1403,7 @@ func _export() -> void:
 		UI.toast("تعذر بدء التصدير")
 		return
 	var ld := UI.loading("جارٍ التصدير")
+	stage.media.material.set_shader_parameter("next_mix", 0.0)
 	var total := maxi(1, int(_total() * FPS))
 	var src_file := ProjectSettings.globalize_path("user://export_frame.jpg")
 	var ok := true
