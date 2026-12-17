@@ -6,6 +6,7 @@ var frame := 0
 var progress := false
 var fade := false
 var countdown := false
+var tag := "" # شارة المقطع مثل «إعادة»
 var time := 0.0
 var total := 0.0
 
@@ -30,6 +31,12 @@ func _draw() -> void:
 	if progress and total > 0.0:
 		draw_rect(Rect2(0, h - 10, w, 10), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(0, h - 10, w * clampf(time / total, 0.0, 1.0), 10), UI.GOLD)
+	if tag != "":
+		var fs := int(minf(w, h) * 0.06)
+		var wide := UI.font_black.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 1.6
+		var pill := Rect2(w - wide - fs, fs, wide, fs * 1.8)
+		draw_rect(pill, UI.GOLD)
+		draw_string(UI.font_black, Vector2(pill.position.x, pill.position.y + fs * 1.3), tag, HORIZONTAL_ALIGNMENT_CENTER, wide, fs, UI.INK)
 	if countdown and time < 3.0:
 		var fs := int(minf(w, h) * 0.3 * (1.0 + 0.3 * (1.0 - fmod(time, 1.0))))
 		var at := Vector2(0, h / 2 + fs * 0.35)

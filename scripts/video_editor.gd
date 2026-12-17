@@ -5,6 +5,7 @@ const Stage := preload("res://scripts/stage.gd")
 const Timeline := preload("res://scripts/timeline.gd")
 const Trends := preload("res://scripts/trends.gd")
 const Projects := preload("res://scripts/projects.gd")
+const Smart := preload("res://scripts/smart.gd")
 const CaptionsPanel := preload("res://scripts/captions_panel.gd")
 var project_id := ""
 var captions: Array = [] # {path, start, end, text, starts, tr} بزمن المصدر
@@ -20,6 +21,7 @@ const MONTAGE := [["إيقاع سريع", 1.0], ["متوسط", 2.0], ["سينم�
 const CURVES := [["ثابتة", []], ["بطل المونتاج", [2.2, 2.2, 0.35, 0.35, 2.2, 2.2]], ["تسارع", [0.3, 0.6, 1.0, 1.6, 2.5]],
 	["تباطؤ", [2.5, 1.6, 1.0, 0.6, 0.3]], ["ومضة", [0.4, 3.0, 0.4, 3.0, 0.4]], ["لقطة بطيئة", [3.0, 3.0, 0.2, 0.2, 3.0, 3.0]]]
 var bpm := 120.0
+var smart := Smart.new()
 
 var main: Control
 var source := ""
@@ -41,7 +43,7 @@ var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
 const MOTIONS := ["بدون", "تقريب", "ابتعاد", "تحرك يمين", "تحرك يسار", "نبضة", "اهتزاز", "ميلان"]
-var _cat_ids := ["edit", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
+var _cat_ids := ["edit", "smart", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
 	if Media.plugin == null:
@@ -113,6 +115,7 @@ func _ready() -> void:
 	inner.add_child(scroll)
 	cats = UI.tabbar([
 		["scissors", "تعديل", _tab.bind("edit")],
+		["wand-sparkles", "ذكي", _tab.bind("smart")],
 		["audio-lines", "الصوت", _tab.bind("audio")],
 		["captions", "نص آلي", _tab.bind("captions")],
 		["type", "النص", _tab.bind("text")],
@@ -121,7 +124,7 @@ func _ready() -> void:
 		["palette", "الفلاتر", _tab.bind("filters")],
 		["sliders-horizontal", "الضبط", _tab.bind("adjust")],
 		["ratio", "المقاس", _tab.bind("ratio")]])
-	# ثمانية أقسام تظهر كلها دون تمرير
+	# كل الأقسام تظهر دون تمرير
 	cats.add_theme_constant_override("separation", 2)
 	for b in cats.get_children():
 		b.add_theme_font_size_override("font_size", 15)
@@ -235,6 +238,23 @@ func _thumb_row(tiles: Array) -> ScrollContainer:
 func _make_tab(tab: String) -> Control:
 	var box := VBoxContainer.new()
 	match tab:
+		"smart":
+			for t in [["مدة مضبوطة", "يختصر فيديوك ويبقي أكثر اللقطات حركة", "timer", null],
+					["احذف الجمود", "يقص اللحظات التي لا يتحرك فيها شيء", "scissors", _cut_still],
+					["إعادة اللقطة", "يعيد آخر لحظة ببطء ويقرّب على مكان الحركة", "rotate-ccw", _replay],
+					["تشويقة البداية", "يضع ثلاث ومضات من أقوى اللحظات أول الفيديو", "zap", _teaser],
+					["حلقة بلا نهاية", "يجعل النهاية تعود إلى البداية دون قفزة", "rotate-cw", _seamless]]:
+				if t[3] == null:
+					var head := UI.label(t[0] + " — " + t[1], 20, UI.GOLD)
+					box.add_child(head)
+					box.add_child(UI.strip([["15 ثانية", _fit.bind(15.0), "timer"], ["30 ثانية", _fit.bind(30.0), "timer"],
+						["60 ثانية", _fit.bind(60.0), "timer"]]))
+					continue
+				var b := UI.button(t[0], t[3], UI.CARD, t[2])
+				b.mouse_filter = Control.MOUSE_FILTER_PASS
+				box.add_child(b)
+				var hint := UI.label(t[1], 17, UI.MUTED)
+				box.add_child(hint)
 		"edit":
 			box.add_child(UI.toolgrid([
 				["clapperboard", "مونتاج", _show_sub.bind("montage")],
@@ -536,6 +556,16 @@ func _apply_transform(c: Dictionary) -> void:
 		k *= minf(m.size.x / shown.y, m.size.y / shown.x)
 	m.scale *= k
 	m.rotation += turn * PI / 2.0
+	if c.has("focus") and m.texture: # تقريب على مكان الحركة دون إظهار حواف
+		var t := m.texture.get_size()
+		var shown := t * minf(m.size.x / t.x, m.size.y / t.y)
+		var off := Vector2(float(c["focus"][0]) - 0.5, float(c["focus"][1]) - 0.5) * shown
+		if c["flip"]:
+			off.x = -off.x
+		if m.flip_v:
+			off.y = -off.y
+		var room := shown * maxf(0.0, m.scale.x - 1.0) / 2.0
+		m.position += (-off * m.scale.x).clamp(-room, room)
 
 func _decor(prop: String, value) -> void:
 	stage.decor.set(prop, value)
@@ -595,6 +625,9 @@ func _apply_clip(i: int, local: float) -> void:
 	var c: Dictionary = clips[i]
 	stage.set_param("fx", c["fx"])
 	stage.media.flip_h = c["flip"]
+	if stage.decor.tag != c.get("tag", ""):
+		stage.decor.tag = c.get("tag", "")
+		stage.decor.queue_redraw()
 	_apply_motion(int(c.get("motion", 0)), local, maxf(0.1, _length(c)))
 	_apply_transform(c)
 	var at_src := _source_time(c, local)
@@ -851,6 +884,228 @@ func _look_all() -> void:
 				c[k] = clips[i][k]
 	_seek(time)
 	UI.toast("طُبّق على كل المقاطع")
+
+# ---------- المونتاج الذكي ----------
+
+## يقيس الحركة مع شاشة انتظار حتى لا يبدو التطبيق متوقفاً
+func _think() -> Control:
+	_set_playing(false)
+	busy = true
+	var wait := UI.loading("نحلل اللقطات", false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return wait
+
+func _finish(wait: Control, message: String) -> void:
+	wait.queue_free()
+	busy = false
+	time = 0.0
+	_rebuild()
+	_seek(0.0)
+	UI.toast(message)
+
+func _video(c: Dictionary) -> bool:
+	return not c.get("freeze", false)
+
+## 1: يصل إلى المدة المطلوبة بإبقاء أنشط جزء من كل مقطع، دون تغيير سرعة الصوت
+func _fit(target: float) -> void:
+	if clips.is_empty() or busy:
+		return
+	var total := _total()
+	if absf(total - target) < 0.3:
+		UI.toast("المدة مناسبة أصلاً")
+		return
+	var wait: Control = await _think()
+	_snap()
+	var ratio := target / total
+	for i in clips.size():
+		var c: Dictionary = clips[i].duplicate()
+		var length := _length(c)
+		if ratio < 1.0:
+			var keep := maxf(0.2, length * ratio)
+			if _video(c):
+				c.erase("curve")
+				var span: float = keep * c["speed"]
+				c["in"] = smart.best_window(c, span)[0]
+				c["out"] = c["in"] + span
+			else:
+				c["out"] = c["in"] + keep
+		elif _video(c): # أقصر من المطلوب: إبطاء حتى النصف
+			c["speed"] = c["speed"] * maxf(0.5, 1.0 / ratio)
+		else:
+			c["out"] = c["in"] + length * ratio
+		clips[i] = c
+	_finish(wait, "المدة الآن %.1f ثانية" % _total())
+
+## 2: يحذف الفترات الثابتة التي تزيد على ثانية
+func _cut_still() -> void:
+	if clips.is_empty() or busy:
+		return
+	var wait: Control = await _think()
+	var before := _total()
+	var out := []
+	for c in clips:
+		if not _video(c) or c.get("reverse", false) or int(c.get("curve", 0)) > 0:
+			out.append(c)
+			continue
+		var m: Array = smart.motion(c)
+		var from: float = c["in"]
+		var quiet := -1
+		var first := true
+		for i in m.size() + 1:
+			if i < m.size() and m[i] < 0.006:
+				if quiet < 0:
+					quiet = i
+				continue
+			if quiet >= 0 and i - quiet >= 6:
+				var a: float = c["in"] + (quiet + 1) / Smart.FPS
+				var b: float = c["in"] + (i - 1) / Smart.FPS
+				if a - from > 0.3:
+					var part: Dictionary = c.duplicate()
+					part["in"] = from
+					part["out"] = a
+					if not first:
+						part["trans"] = 0
+					out.append(part)
+					first = false
+				from = b
+			quiet = -1
+		if c["out"] - from > 0.3:
+			var rest: Dictionary = c.duplicate()
+			rest["in"] = from
+			if not first:
+				rest["trans"] = 0
+			out.append(rest)
+	var length := 0.0
+	for c in out:
+		length += _length(c)
+	if out.is_empty() or before - length < 0.4:
+		wait.queue_free()
+		busy = false
+		UI.toast("لا توجد لحظات جامدة طويلة")
+		return
+	_snap()
+	clips = out
+	_finish(wait, "حذفنا %.1f ثانية جامدة. التراجع يعيدها" % (before - length))
+
+## 3: إعادة بطيئة للحظة التي قبل المؤشر مع تقريب على مكان الحركة
+func _replay() -> void:
+	var at := _locate(time)
+	if at[0] < 0 or busy or not _video(clips[at[0]]):
+		UI.toast("ضع المؤشر بعد اللحظة التي تريد إعادتها")
+		return
+	var i: int = at[0]
+	var local: float = at[1]
+	if local < 0.6: # في أول المقطع: نعيد ما بعد المؤشر
+		local = minf(_length(clips[i]), local + 1.2)
+	var wait: Control = await _think()
+	_snap()
+	var c: Dictionary = clips[i]
+	var again: Dictionary = c.duplicate()
+	var x := _source_time(c, maxf(0.0, local - 1.2))
+	var y := _source_time(c, local)
+	again["in"] = minf(x, y)
+	again["out"] = maxf(x, y)
+	again.erase("curve")
+	again["speed"] = 0.5
+	again["trans"] = 3
+	again["motion"] = 0
+	again["zoom"] = 1.5
+	again["focus"] = smart.focus(c, again["in"], again["out"])
+	again["tag"] = "إعادة"
+	if local > 0.2 and _length(c) - local > 0.2:
+		var parts := _cut(c, local)
+		parts[1]["trans"] = 3
+		clips[i] = parts[0]
+		clips.insert(i + 1, again)
+		clips.insert(i + 2, parts[1])
+	else:
+		clips.insert(i + 1, again)
+	_finish(wait, "أضيفت الإعادة البطيئة")
+
+## 4: ثلاث ومضات من أقوى اللحظات في أول الفيديو
+func _teaser() -> void:
+	if busy:
+		return
+	var base := clips.filter(func(c): return not c.get("hook", false))
+	var length := 0.0
+	for c in base:
+		length += _length(c)
+	if length < 4.0:
+		UI.toast("تحتاج التشويقة فيديو أطول من 4 ثوانٍ")
+		return
+	var wait: Control = await _think()
+	var found := [] # [الحركة، المقطع، بداية المصدر]
+	for n in base.size():
+		var c: Dictionary = base[n]
+		if not _video(c):
+			continue
+		var m: Array = smart.motion(c)
+		for i in m.size() - 2:
+			found.append([m[i] + m[i + 1] + m[i + 2], n, c["in"] + i / Smart.FPS])
+	found.sort_custom(func(a, b): return a[0] > b[0])
+	var picked := []
+	for f in found:
+		if picked.size() < 3 and picked.all(func(p): return p[1] != f[1] or absf(p[2] - f[2]) > 1.2):
+			picked.append(f)
+	if picked.is_empty():
+		wait.queue_free()
+		busy = false
+		UI.toast("لا يوجد فيديو لأخذ اللقطات منه")
+		return
+	_snap()
+	picked.sort_custom(func(a, b): return a[1] < b[1] if a[1] != b[1] else a[2] < b[2])
+	var hooks := []
+	for p in picked:
+		var h: Dictionary = base[p[1]].duplicate()
+		h["in"] = p[2]
+		h["out"] = minf(h["out"], p[2] + 0.6)
+		h["speed"] = 1.0
+		h["reverse"] = false
+		h["trans"] = 0 if hooks.is_empty() else 3
+		h["motion"] = 5
+		h["hook"] = true
+		h.erase("curve")
+		h.erase("tag")
+		hooks.append(h)
+	base[0] = base[0].duplicate()
+	base[0]["trans"] = 3
+	clips = hooks + base
+	_finish(wait, "أضيفت تشويقة من %d لقطات" % hooks.size())
+
+## 5: تنتهي الحلقة عند الإطار الأشبه بأول الفيديو
+func _seamless() -> void:
+	if clips.is_empty() or busy:
+		return
+	var wait: Control = await _think()
+	var head: Dictionary = clips[0]
+	var opening: String = head["frames"][clampi(int(_source_time(head, 0.0) * Smart.FPS), 0, head["frames"].size() - 1)]
+	var tail: Dictionary = clips[-1].duplicate()
+	var best := 1.0
+	var end := 0.0
+	if _video(tail) and not tail.get("reverse", false) and int(tail.get("curve", 0)) == 0:
+		var f: Array = tail["frames"]
+		# نبحث في النصف الأخير من المقطع الأخير
+		var from: float = lerpf(tail["in"], tail["out"], 0.5)
+		if clips.size() == 1:
+			from = maxf(from, tail["in"] + 1.0)
+		for i in range(int(ceil(from * Smart.FPS)), mini(f.size(), int(tail["out"] * Smart.FPS))):
+			var d: float = smart.diff(opening, f[i])
+			if d < best:
+				best = d
+				end = i / Smart.FPS
+	_snap()
+	head["trans"] = 0
+	if best < 0.05:
+		tail["out"] = end
+		clips[-1] = tail
+		_finish(wait, "صارت الحلقة متصلة")
+		return
+	# لا يوجد إطار مشابه: ختام قصير يتلاشى إلى أول لقطة
+	var closing: Dictionary = {"path": opening, "in": 0.0, "out": 0.6, "speed": 1.0, "frames": [opening], "fx": head["fx"], "trans": 1,
+		"flip": head["flip"], "mute": true, "freeze": true, "image": true}
+	clips.append(closing)
+	_finish(wait, "أضفنا ختاماً يتلاشى إلى البداية")
 
 func _duplicate() -> void:
 	var at := _locate(time)
