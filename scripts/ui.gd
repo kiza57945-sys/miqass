@@ -99,7 +99,47 @@ func _dot(c: Color) -> Texture2D:
 				img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
+var _layers := {}
+
+## صورة طبقة: "img:المسار" وقد يتبعه "#circle" أو "#round" أو "#frame"
+func layer(n: String) -> Texture2D:
+	if _layers.has(n):
+		return _layers[n]
+	var parts := n.substr(4).split("#")
+	var img := Image.load_from_file(parts[0])
+	if img == null:
+		return load("res://icons/image.svg")
+	img.convert(Image.FORMAT_RGBA8)
+	var shape: String = parts[1] if parts.size() > 1 else ""
+	if shape == "circle":
+		var side := mini(img.get_width(), img.get_height())
+		img = img.get_region(Rect2i((img.get_width() - side) / 2, (img.get_height() - side) / 2, side, side))
+	var w := img.get_width()
+	var h := img.get_height()
+	if shape == "circle" or shape == "round":
+		var r := mini(w, h) * (0.5 if shape == "circle" else 0.12)
+		var data := img.get_data()
+		for y in h:
+			var dy := maxf(maxf(r - y - 0.5, y + 0.5 - (h - r)), 0.0)
+			for x in w:
+				var dx := maxf(maxf(r - x - 0.5, x + 0.5 - (w - r)), 0.0)
+				if dx > 0.0 or dy > 0.0:
+					var cover := clampf(r - sqrt(dx * dx + dy * dy) + 0.5, 0.0, 1.0)
+					var at := (y * w + x) * 4 + 3
+					data[at] = int(data[at] * cover)
+		img = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)
+	elif shape == "frame":
+		var b := maxi(4, mini(w, h) / 22)
+		var framed := Image.create(w + b * 2, h + b * 2, false, Image.FORMAT_RGBA8)
+		framed.fill(Color.WHITE)
+		framed.blend_rect(img, Rect2i(0, 0, w, h), Vector2i(b, b))
+		img = framed
+	_layers[n] = ImageTexture.create_from_image(img)
+	return _layers[n]
+
 func icon(n: String) -> Texture2D:
+	if n.begins_with("img:"):
+		return layer(n)
 	if n.begins_with("an:"):
 		var frame := AtlasTexture.new()
 		frame.atlas = load("res://stickers/anim/%s.webp" % n.substr(3))

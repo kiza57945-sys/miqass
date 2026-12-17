@@ -143,6 +143,82 @@ func add_icon(icon_name: String) -> Node2D:
 	it.anim = 2
 	return _spawn(it)
 
+## يضيف صورة كطبقة فوق الصورة أو الفيديو
+func add_image(path: String) -> void:
+	var img: Image = Media.load_image(path)
+	if img == null:
+		UI.toast("تعذر قراءة الصورة")
+		return
+	var it := add_icon("img:" + _keep_layer(img))
+	it.color = Color.WHITE
+	it.anim = 0
+	it.base_scale = minf(vp.size.x, vp.size.y) * 0.6 / 360.0
+	it.refresh()
+	it.apply_time(time)
+
+func _keep_layer(img: Image) -> String:
+	var k := 1024.0 / maxi(img.get_width(), img.get_height())
+	if k < 1.0:
+		img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	DirAccess.make_dir_recursive_absolute("user://layers")
+	var file := "user://layers/%d.png" % Time.get_ticks_usec()
+	img.save_png(file)
+	return file
+
+func _selected_image() -> bool:
+	if current and current.icon_name.begins_with("img:"):
+		return true
+	UI.toast("اضغط على الصورة المضافة أولاً")
+	return false
+
+func _shape(shape: String) -> void:
+	if not _selected_image():
+		return
+	current.icon_name = current.icon_name.get_slice("#", 0) + ("" if shape == "" else "#" + shape)
+	current.refresh()
+	current.apply_time(time)
+
+func _cutout() -> void:
+	if not _selected_image():
+		return
+	var it := current
+	var source := Image.load_from_file(it.icon_name.substr(4).get_slice("#", 0))
+	source.convert(Image.FORMAT_RGBA8)
+	UI.toast("نزيل الخلفية…")
+	var res: Array = await AI.remove_bg(source)
+	if is_instance_valid(it) and res[0]:
+		it.icon_name = "img:" + _keep_layer(res[0])
+		it.refresh()
+		it.apply_time(time)
+
+## أزرار الصور المضافة
+func image_tools(video := false) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(UI.strip([
+		["صورة من المعرض", func(): Media.pick("image", add_image), "image"],
+		["صورة من المكتبة", func(): get_tree().current_scene.open_library(add_image), "library-big"]]))
+	box.add_child(UI.strip([["أصلية", _shape.bind(""), "square"], ["دائرية", _shape.bind("circle"), "target"],
+		["حواف ناعمة", _shape.bind("round"), "square"], ["إطار أبيض", _shape.bind("frame"), "square"],
+		["إزالة الخلفية", _cutout, "scan-line"]]))
+	if video:
+		box.add_child(UI.strip([["أضف مفتاح حركة", _add_key, "plus"], ["مسح المفاتيح", _clear_keys, "trash"]]))
+		var hint := UI.label("للتحريك: ضع العنصر وأضف مفتاحاً، ثم قدّم الزمن وانقله وأضف مفتاحاً آخر", 18, UI.MUTED)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hint)
+	return box
+
+func _add_key() -> void:
+	if current:
+		current.add_key(time)
+		UI.toast("مفتاح %d" % current.kf.size())
+	else:
+		UI.toast("اضغط على العنصر أولاً")
+
+func _clear_keys() -> void:
+	if current:
+		current.kf = []
+
 func select(it: Node2D) -> void:
 	current = it
 	for o in items:
@@ -297,6 +373,7 @@ func _clone() -> void:
 	var it: Node2D = Overlay.new()
 	for k in ["text", "icon_name", "style", "anim", "custom", "color", "base_scale", "base_rot", "start", "length", "opacity"]:
 		it.set(k, src.get(k))
+	it.kf = src.kf.duplicate(true)
 	_spawn(it)
 	it.base_pos = src.base_pos + Vector2(40, 40)
 	it.apply_time(time)
@@ -334,6 +411,8 @@ func _icon_strip(names: Array) -> ScrollContainer:
 func sticker_tools(video := false) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
+	if video:
+		box.add_child(image_tools(true))
 	box.add_child(UI.label("تفاعل متحرك", 20, UI.MUTED))
 	var ctas := []
 	for k in Overlay.CTA:
