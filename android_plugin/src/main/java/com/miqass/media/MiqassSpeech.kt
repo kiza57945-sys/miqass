@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.model.RemoteModelManager
@@ -65,6 +66,116 @@ object MiqassSpeech {
         File(dir).deleteRecursively()
         check(tmp.renameTo(File(dir))) { "rename failed" }
         File(zip).delete()
+        "ok"
+    }
+
+    /** يحوّل أي ملف صوتي (MP3 وغيره) إلى AAC داخل M4A */
+    fun toAac(input: String, out: String) = job {
+        val e = MediaExtractor()
+        e.setDataSource(input)
+        var source: MediaFormat? = null
+        for (i in 0 until e.trackCount) {
+            val f = e.getTrackFormat(i)
+            if (f.getString(MediaFormat.KEY_MIME)!!.startsWith("audio/")) { e.selectTrack(i); source = f; break }
+        }
+        val format = checkNotNull(source) { "no audio" }
+        val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1) else 1L
+        val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+        decoder.configure(format, null, null, 0)
+        decoder.start()
+        var encoder: MediaCodec? = null
+        val muxer = MediaMuxer(out, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var track = -1
+        var rate = 0
+        var channels = 0
+        var written = 0L // عدد الإطارات المرسلة للمشفّر
+        val info = MediaCodec.BufferInfo()
+
+        fun drain(end: Boolean) {
+            val c = encoder ?: return
+            var idle = 0
+            while (true) {
+                val o = c.dequeueOutputBuffer(info, if (end) 10_000 else 0)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = muxer.addTrack(c.outputFormat); muxer.start() }
+                else if (o >= 0) {
+                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0)
+                        muxer.writeSampleData(track, c.getOutputBuffer(o)!!, info)
+                    c.releaseOutputBuffer(o, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                } else if (!end || ++idle > 500) return
+            }
+        }
+
+        fun send(data: java.nio.ByteBuffer?, flags: Int) {
+            val c = encoder!!
+            var tries = 0
+            do {
+                val i = c.dequeueInputBuffer(10_000)
+                if (i < 0) { drain(false); check(++tries < 500) { "encoder stuck" }; continue }
+                val buf = c.getInputBuffer(i)!!
+                buf.clear()
+                var n = 0
+                if (data != null) {
+                    n = minOf(buf.remaining(), data.remaining())
+                    val limit = data.limit()
+                    data.limit(data.position() + n)
+                    buf.put(data)
+                    data.limit(limit)
+                }
+                c.queueInputBuffer(i, 0, n, written * 1_000_000L / rate, flags)
+                written += n / (2 * channels)
+                drain(false)
+                if (data == null || !data.hasRemaining()) return
+            } while (true)
+        }
+
+        var inputDone = false
+        var idle = 0
+        try {
+            while (true) {
+                if (!inputDone) {
+                    val i = decoder.dequeueInputBuffer(10_000)
+                    if (i >= 0) {
+                        val n = e.readSampleData(decoder.getInputBuffer(i)!!, 0)
+                        if (n < 0) { decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true }
+                        else { decoder.queueInputBuffer(i, 0, n, e.sampleTime, 0); e.advance() }
+                    }
+                }
+                val o = decoder.dequeueOutputBuffer(info, 10_000)
+                if (o >= 0) {
+                    idle = 0
+                    val end = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                    if (info.size > 0) {
+                        if (encoder == null) {
+                            val pcm = decoder.outputFormat
+                            rate = pcm.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            channels = pcm.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            val aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels)
+                            aac.setInteger(MediaFormat.KEY_AAC_PROFILE, 2)
+                            aac.setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
+                            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+                                configure(aac, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                                start()
+                            }
+                        }
+                        val data = decoder.getOutputBuffer(o)!!
+                        data.position(info.offset); data.limit(info.offset + info.size)
+                        progress = (info.presentationTimeUs.toFloat() / duration).coerceIn(0f, 1f)
+                        send(data, 0)
+                    }
+                    decoder.releaseOutputBuffer(o, false)
+                    if (end) break
+                } else if (inputDone && ++idle > 300) break
+            }
+            checkNotNull(encoder) { "empty audio" }
+            send(null, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            drain(true)
+            muxer.stop()
+        } finally {
+            decoder.release(); e.release()
+            encoder?.release()
+            muxer.release()
+        }
         "ok"
     }
 

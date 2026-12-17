@@ -6,6 +6,7 @@ const Timeline := preload("res://scripts/timeline.gd")
 const Trends := preload("res://scripts/trends.gd")
 const Projects := preload("res://scripts/projects.gd")
 const Smart := preload("res://scripts/smart.gd")
+const MusicPanel := preload("res://scripts/music_panel.gd")
 const CaptionsPanel := preload("res://scripts/captions_panel.gd")
 var project_id := ""
 var captions: Array = [] # {path, start, end, text, starts, tr} بزمن المصدر
@@ -239,6 +240,11 @@ func _make_tab(tab: String) -> Control:
 	var box := VBoxContainer.new()
 	match tab:
 		"smart":
+			var epic := UI.button("مونتاج كامل بضغطة", _epic, UI.ACCENT, "wand-sparkles")
+			epic.mouse_filter = Control.MOUSE_FILTER_PASS
+			box.add_child(epic)
+			box.add_child(UI.label("يحذف الجمود، ويضيف تشويقة وحلقة وشريط تقدم", 17, UI.MUTED))
+			box.add_child(UI.strip([["زووم مع الكلام", _talk_zoom, "captions"], ["احفظ غلاف", _cover, "image"]]))
 			for t in [["مدة مضبوطة", "يختصر فيديوك ويبقي أكثر اللقطات حركة", "timer", null],
 					["احذف الجمود", "يقص اللحظات التي لا يتحرك فيها شيء", "scissors", _cut_still],
 					["إعادة اللقطة", "يعيد آخر لحظة ببطء ويقرّب على مكان الحركة", "rotate-ccw", _replay],
@@ -304,7 +310,10 @@ func _make_tab(tab: String) -> Control:
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
 				["trash", "إزالة الموسيقى", _remove_music]]))
-			box.add_child(UI.label("الصيغ المدعومة AAC و M4A", 20, UI.MUTED))
+			box.add_child(UI.label("من جهازك: AAC و M4A", 18, UI.MUTED))
+			var online := MusicPanel.new()
+			online.editor = self
+			box.add_child(online)
 		"captions":
 			cap_panel = CaptionsPanel.new()
 			cap_panel.editor = self
@@ -1106,6 +1115,63 @@ func _seamless() -> void:
 		"flip": head["flip"], "mute": true, "freeze": true, "image": true}
 	clips.append(closing)
 	_finish(wait, "أضفنا ختاماً يتلاشى إلى البداية")
+
+## كل أدوات المونتاج دفعة واحدة، وتراجع واحد يلغيها
+func _epic() -> void:
+	if clips.is_empty() or busy:
+		return
+	var before := _copy_clips(clips)
+	var depth := _hist.size()
+	await _cut_still()
+	await _teaser()
+	await _seamless()
+	while _hist.size() > depth:
+		_hist.pop_back()
+	_hist.append(before)
+	stage.decor.progress = true
+	stage.decor.queue_redraw()
+	UI.toast("جاهز. زر التراجع يعيد الفيديو كما كان")
+
+## تقريب متناوب مع كل سطر كلام، كأسلوب مقاطع المذيعين
+func _talk_zoom() -> void:
+	if busy:
+		return
+	if captions.is_empty():
+		UI.toast("حوّل الكلام إلى نص أولاً من قسم «نص آلي»")
+		return
+	_snap()
+	var out := []
+	var line := 0
+	for c in clips:
+		if not _video(c) or c.get("reverse", false) or int(c.get("curve", 0)) > 0:
+			out.append(c)
+			continue
+		var marks := [float(c["in"])]
+		for cap in captions:
+			if cap.path == c["path"] and cap.start > marks[-1] + 0.5 and cap.start < c["out"] - 0.5:
+				marks.append(float(cap.start))
+		marks.append(float(c["out"]))
+		for i in marks.size() - 1:
+			var part: Dictionary = c.duplicate()
+			part["in"] = marks[i]
+			part["out"] = marks[i + 1]
+			part["zoom"] = 1.25 if line % 2 == 1 else 1.0
+			if i > 0:
+				part["trans"] = 0
+			out.append(part)
+			line += 1
+	clips = out
+	time = 0.0
+	_rebuild()
+	_seek(0.0)
+	UI.toast("طُبّق التقريب على %d جزء" % line)
+
+## يحفظ اللقطة الحالية صورةً مع نصوصها وملصقاتها
+func _cover() -> void:
+	if clips.is_empty() or busy:
+		return
+	_set_playing(false)
+	Media.save_photo(await stage.snapshot())
 
 func _duplicate() -> void:
 	var at := _locate(time)
