@@ -29,6 +29,8 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     private var height = 0
     private var fps = 30
     private var frameIndex = 0
+    private val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
     private var written = 0
 
     private fun open(path: String): MediaMetadataRetriever {
@@ -49,12 +51,31 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         JSONObject().put("duration", d?.toLong() ?: 0L).toString()
     } catch (e: Exception) { "{}" }
 
+    private var reader: FrameReader? = null
+    private var readerBroken = ""
+
+    private fun read(path: String, ms: Int, maxSide: Int): Pair<Bitmap, Boolean>? {
+        if (path != readerBroken) try {
+            if (reader?.path != path) {
+                reader?.close(); reader = null
+                reader = FrameReader(ctx, path)
+            }
+            reader!!.frame(ms * 1000L, maxSide)?.let { return it to false }
+        } catch (e: Exception) {
+            reader?.close(); reader = null
+            readerBroken = path
+        }
+        // بديل أبطأ للصيغ التي لا تُقرأ بالتتابع
+        val bmp = open(path).getScaledFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, maxSide, maxSide)
+        return if (bmp == null) null else bmp to true
+    }
+
     @UsedByGodot
     fun frame(path: String, ms: Int, maxSide: Int, out: String): Boolean = try {
-        val bmp = open(path).getScaledFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, maxSide, maxSide)
-        if (bmp == null) false else {
-            File(out).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            bmp.recycle()
+        val result = read(path, ms, maxSide)
+        if (result == null) false else {
+            File(out).outputStream().use { result.first.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            if (result.second) result.first.recycle()
             true
         }
     } catch (e: Exception) { false }
@@ -94,20 +115,37 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         true
     } catch (e: Exception) { false }
 
-    /** RGBA -> YUV420 (BT.601) */
+    /** RGBA -> YUV420 (BT.601) موزعاً على أنوية المعالج */
     private fun fill(img: Image, rgba: ByteArray) {
         val (yp, up, vp) = img.planes
-        for (y in 0 until height) for (x in 0 until width) {
-            val i = (y * width + x) * 4
-            val r = rgba[i].toInt() and 255
-            val g = rgba[i + 1].toInt() and 255
-            val b = rgba[i + 2].toInt() and 255
-            yp.buffer.put(y * yp.rowStride + x * yp.pixelStride, (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte())
-            if (x % 2 == 0 && y % 2 == 0) {
-                up.buffer.put(y / 2 * up.rowStride + x / 2 * up.pixelStride, (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte())
-                vp.buffer.put(y / 2 * vp.rowStride + x / 2 * vp.pixelStride, (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte())
+        val jobs = (0 until threads).map { part ->
+            pool.submit {
+                val yb = yp.buffer.duplicate()
+                val ub = up.buffer.duplicate()
+                val vb = vp.buffer.duplicate()
+                val row = ByteArray(width)
+                // نقسم على أزواج صفوف حتى لا يتشارك خيطان صف اللون
+                val from = height / 2 * part / threads * 2
+                val to = if (part == threads - 1) height else height / 2 * (part + 1) / threads * 2
+                for (y in from until to) {
+                    var i = y * width * 4
+                    for (x in 0 until width) {
+                        val r = rgba[i].toInt() and 255
+                        val g = rgba[i + 1].toInt() and 255
+                        val b = rgba[i + 2].toInt() and 255
+                        row[x] = (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte()
+                        if (x % 2 == 0 && y % 2 == 0) {
+                            ub.put(y / 2 * up.rowStride + x / 2 * up.pixelStride, (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte())
+                            vb.put(y / 2 * vp.rowStride + x / 2 * vp.pixelStride, (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte())
+                        }
+                        i += 4
+                    }
+                    if (yp.pixelStride == 1) { yb.position(y * yp.rowStride); yb.put(row) }
+                    else for (x in 0 until width) yb.put(y * yp.rowStride + x * yp.pixelStride, row[x])
+                }
             }
         }
+        jobs.forEach { it.get() }
     }
 
     private fun drain(end: Boolean) {

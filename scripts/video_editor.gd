@@ -31,6 +31,7 @@ var _shown := ""
 var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
+const MOTIONS := ["بدون", "تقريب", "ابتعاد", "تحرك يمين", "تحرك يسار", "نبضة", "اهتزاز", "ميلان"]
 var _cat_ids := ["edit", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
@@ -217,11 +218,17 @@ func _make_tab(tab: String) -> Control:
 				["trash", "حذف", _delete],
 				["copy", "تكرار", _duplicate],
 				["mirror-rectangular", "عكس", _mirror],
+				["activity", "الحركة", _show_sub.bind("motion")],
 				["arrow-right", "تقديم", _move_left],
 				["arrow-left", "تأخير", _move_right],
 				["plus", "فيديو", func(): Media.pick("video", _import)],
 				["volume-x", "كتم", _mute],
 				["snowflake", "تجميد", _freeze]], 6))
+		"motion":
+			var list := []
+			for i in MOTIONS.size():
+				list.append([MOTIONS[i], _set_clip.bind("motion", i), "activity"])
+			box.add_child(UI.strip(list))
 		"audio":
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
@@ -406,6 +413,31 @@ func _rebuild() -> void:
 	_seek(minf(time, _total()))
 	timeline.set_time.call_deferred(minf(time, _total()))
 
+## حركة كاميرا على الصورة نفسها، تظهر في المعاينة والتصدير
+func _apply_motion(kind: int, local: float, length: float) -> void:
+	var m: TextureRect = stage.media
+	var u := clampf(local / length, 0.0, 1.0)
+	var zoom := 1.0
+	var shift := Vector2.ZERO
+	var angle := 0.0
+	match kind:
+		1: zoom = 1.0 + 0.25 * u
+		2: zoom = 1.25 - 0.25 * u
+		3, 4:
+			zoom = 1.2
+			shift.x = m.size.x * 0.09 * (u * 2.0 - 1.0) * (1.0 if kind == 3 else -1.0)
+		5: zoom = 1.0 + 0.12 * pow(1.0 - fmod(local * 2.0, 1.0), 3.0)
+		6:
+			zoom = 1.08
+			shift = Vector2(sin(local * 47.0), cos(local * 39.0)) * m.size.x * 0.012
+		7:
+			zoom = 1.15
+			angle = sin(local * 2.2) * 0.05
+	m.pivot_offset = m.size / 2.0
+	m.scale = Vector2(zoom, zoom)
+	m.position = shift
+	m.rotation = angle
+
 func _source_time(c: Dictionary, local: float) -> float:
 	return c["in"] if c.get("freeze", false) else c["in"] + local * c["speed"]
 
@@ -419,6 +451,7 @@ func _apply_clip(i: int, local: float) -> void:
 	var c: Dictionary = clips[i]
 	stage.set_param("fx", c["fx"])
 	stage.media.flip_h = c["flip"]
+	_apply_motion(int(c.get("motion", 0)), local, maxf(0.1, _length(c)))
 	var at_src := _source_time(c, local)
 	stage.captions.show_line(_caption_at(c["path"], at_src), at_src)
 	var k := clampf(local / 0.5, 0.0, 1.0)

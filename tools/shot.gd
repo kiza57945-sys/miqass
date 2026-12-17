@@ -187,4 +187,16 @@ func _ready() -> void:
 		ed._seek(1.25)
 		await _wait(0.3)
 		await _save("fx%d" % i)
+	ed.clips[0]["motion"] = 1
+	ed._tab("sticker")
+	var sticker: Node2D = ed.stage.add_icon("st:1f525")
+	sticker.start = 0.0
+	var big: Node2D = ed.stage.add_item("BOOM")
+	big.style = load("res://scripts/overlay.gd").DECOS.size() - 2
+	big.refresh()
+	big.base_pos = Vector2(640, 520)
+	big.start = 0.0
+	ed._seek(2.0)
+	await _wait(0.8)
+	await _save("24_new")
 	get_tree().quit()

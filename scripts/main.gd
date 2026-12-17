@@ -16,39 +16,11 @@ var pending_template := {} # قالب اختير من صفحة القوالب
 func _ready() -> void:
 	theme = UI.theme
 	layout_direction = Control.LAYOUT_DIRECTION_RTL
-	assets = SCRIPTS + UI.all_icon_paths()
-	for p in assets:
-		ResourceLoader.load_threaded_request(p)
-
-func _process(delta: float) -> void:
-	if not booting:
-		return
-	var done := 0.0
-	for p in assets:
-		var info := []
-		var st := ResourceLoader.load_threaded_get_status(p, info)
-		if st == ResourceLoader.THREAD_LOAD_LOADED:
-			done += 1.0
-		elif st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			done += info[0]
-		else:
-			booting = false
-			UI.toast("تعذر تحميل: " + p)
-			return
-	progress = done / assets.size()
-	shown = move_toward(shown, progress, delta * 0.9)
-	queue_redraw()
-	if shown >= 1.0:
-		booting = false
-		for p in assets:
-			ResourceLoader.load_threaded_get(p)
-		queue_redraw()
-		go_home()
+	booting = false
+	go_home()
 
 func _draw() -> void:
 	UI.backdrop(self, size)
-	if booting:
-		UI.draw_splash(self, size)
 
 func show_screen(node: Control) -> void:
 	if screen:

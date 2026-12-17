@@ -1,18 +1,18 @@
 extends Node
 ## التصميم الموحد: أسود وأصفر، وأيقونات Lucide، ونافذة التحميل
 
-const BG := Color("070708")
-const BG2 := Color("17130a")
-const PANEL := Color("0f0f11")
-const CARD := Color("1a1a1e")
-const CARD2 := Color("25252a")
-const ACCENT := Color("ffc629")
-const ACCENT2 := Color("b98500")
-const GOLD := Color("ffc629")
-const GOLD_LIGHT := Color("ffe9a0")
+const BG := Color("0b0b0b")
+const BG2 := Color("141414")
+const PANEL := Color("111111")
+const CARD := Color("1c1c1c")
+const CARD2 := Color("282828")
+const ACCENT := Color("f2b705")
+const ACCENT2 := Color("a87f00")
+const GOLD := Color("f2b705")
+const GOLD_LIGHT := Color("ffffff")
 const INK := Color("0d0d0f")
-const TEXT := Color("f7f2e4")
-const MUTED := Color("8d8878")
+const TEXT := Color("f2f2f2")
+const MUTED := Color("8c8c8c")
 
 const STICKERS := ["heart", "star", "flame", "zap", "crown", "sun", "moon", "gift", "camera",
 	"party-popper", "cloud", "flower-2", "ghost", "rocket", "gem", "hand-metal"]
@@ -30,7 +30,7 @@ const TOOL_ICONS := ["brain", "scan-line", "rotate-ccw", "zap", "scissors", "ima
 	"snowflake", "activity", "square", "rectangle-vertical", "rectangle-horizontal", "cloud-download", "type-outline", "ban"]
 const DECO_FONTS := ["deco_cinzel", "deco_pacifico", "deco_bebas", "deco_lobster",
 	"deco_aref", "deco_lalezar", "deco_reem", "deco_rakkas", "deco_marhey"]
-const SWATCHES := [Color("ffffff"), Color("ffc629"), Color("ff5c5c"), Color("5cffb0"),
+const SWATCHES := [Color("ffffff"), Color("f2b705"), Color("ff5c5c"), Color("5cffb0"),
 	Color("5cc8ff"), Color("b57cff"), Color("ff2bd6"), Color("111111")]
 
 var theme: Theme
@@ -101,6 +101,8 @@ func _dot(c: Color) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 func icon(n: String) -> Texture2D:
+	if n.begins_with("st:"):
+		return load("res://stickers/%s.svg" % n.substr(3))
 	return load("res://icons/%s.svg" % n)
 
 func all_icon_paths() -> Array:

@@ -19,10 +19,11 @@ const PRESETS := {
 	"باهت": [0.07, 0.8, 0.65, 0.0, 0.0],
 }
 const PRESET_PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette"]
-const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "اهتزاز", "نبض", "فيلم قديم", "زووم ضبابي", "تسريب ضوء", "ثلج", "تموج", "أربع نسخ", "بريق"]
+const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "اهتزاز", "نبض", "فيلم قديم", "زووم ضبابي", "تسريب ضوء", "ثلج", "تموج", "أربع نسخ"]
 
 var vp := SubViewport.new()
 var back := ColorRect.new()
+const Stickers := preload("res://scripts/stickers.gd")
 var captions := preload("res://scripts/caption_view.gd").new()
 var fill := TextureRect.new() # خلفية مموهة تملأ الفراغ حول الفيديو
 var media := TextureRect.new()
@@ -125,6 +126,8 @@ func add_template(t: Dictionary) -> Node2D:
 func add_icon(icon_name: String) -> Node2D:
 	var it: Node2D = Overlay.new()
 	it.icon_name = icon_name
+	if icon_name.begins_with("st:"):
+		it.color = Color.WHITE
 	it.anim = 2
 	return _spawn(it)
 
@@ -268,18 +271,26 @@ func _icon_strip(names: Array) -> ScrollContainer:
 ## ملصقات الأيقونات
 func sticker_tools(video := false) -> VBoxContainer:
 	var box := VBoxContainer.new()
-	box.add_child(_icon_strip(UI.STICKERS))
-	box.add_child(UI.label("صناع المحتوى", 20, UI.MUTED))
-	box.add_child(_icon_strip(UI.CREATOR_ICONS))
-	box.add_child(UI.label("التاريخ والوثائقيات", 20, UI.MUTED))
-	box.add_child(_icon_strip(UI.HISTORY_ICONS))
-	box.add_child(UI.strip(_timing_items(video)))
-	box.add_child(UI.swatches(func(c): _set_color(c)))
-	box.add_child(_anim_strip())
-	_size_sliders(box)
+	box.add_theme_constant_override("separation", 8)
+	for group in Stickers.GROUPS:
+		box.add_child(UI.label(group, 20, UI.MUTED))
+		var grid := GridContainer.new()
+		grid.columns = 6
+		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		for code in Stickers.GROUPS[group]:
+			var b := Button.new()
+			b.icon = UI.icon("st:" + code)
+			b.expand_icon = true
+			b.flat = true
+			b.custom_minimum_size = Vector2(104, 96)
+			for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+				b.add_theme_color_override(k, Color.WHITE)
+			b.pressed.connect(add_icon.bind("st:" + code))
+			grid.add_child(b)
+		box.add_child(grid)
+	box.add_child(UI.label("Twemoji © CC-BY 4.0", 16, UI.MUTED))
 	return box
 
-## ضبابية وشريط سينمائي وحبيبات
 func look_tools() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_child(UI.slider("ضبابية", 0.0, 3.0, _param("blur"), func(v): set_param("blur", v)))
