@@ -95,12 +95,12 @@ func _edit_page() -> ScrollContainer:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	var tools := [
-		["wand-sparkles", "مونتاج تلقائي", "video", "montage", "f2b705"], ["spline", "منحنى السرعة", "video", "speed", "ff6b6b"],
-		["aperture", "تأثيرات", "video", "fx", "b57cff"], ["type", "نصوص متحركة", "video", "text", "5cc8ff"],
-		["sticker", "ملصقات", "video", "sticker", "5cffb0"], ["palette", "فلاتر", "video", "filters", "ff8fd0"],
-		["captions", "نص آلي", "video", "captions", "ffa94d"], ["sliders-horizontal", "ضبط الصورة", "photo", "adjust", "7ee0d6"],
-		["eraser", "مسح عناصر", "photo", "erase", "ff6b6b"], ["scan-line", "إزالة الخلفية", "photo", "ai", "5cffb0"],
-		["crop", "قص وتدوير", "photo", "crop", "5cc8ff"], ["pipette", "كروما", "video", "fx", "a3e635"],
+		["wand-sparkles", "مونتاج تلقائي", "video", "montage", "f2b705"], ["spline", "منحنى السرعة", "video", "speed", "f2b705"],
+		["aperture", "تأثيرات", "video", "fx", "f2b705"], ["type", "نصوص متحركة", "video", "text", "f2b705"],
+		["sticker", "ملصقات", "video", "sticker", "f2b705"], ["palette", "فلاتر", "video", "filters", "f2b705"],
+		["captions", "نص آلي", "video", "captions", "f2b705"], ["sliders-horizontal", "ضبط الصورة", "photo", "adjust", "f2b705"],
+		["eraser", "مسح عناصر", "photo", "erase", "f2b705"], ["scan-line", "إزالة الخلفية", "photo", "ai", "f2b705"],
+		["crop", "قص وتدوير", "photo", "crop", "f2b705"], ["pipette", "كروما", "video", "fx", "f2b705"],
 	]
 	for it in tools:
 		var tint := Color(it[4])
@@ -136,8 +136,8 @@ func _hero() -> Button:
 	b.custom_minimum_size.y = 260
 	b.clip_contents = true
 	var grad := Gradient.new()
-	grad.set_color(0, Color("ffd23f"))
-	grad.set_color(1, Color("e0621b"))
+	grad.set_color(0, UI.GOLD)
+	grad.set_color(1, UI.GOLD)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill_to = Vector2(1, 1)
@@ -284,7 +284,7 @@ func _card(title: String, sub: String, icon_name: String, gold: bool, kind: Stri
 	var b := Button.new()
 	b.custom_minimum_size.y = 240
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var col := UI.GOLD if gold else Color(UI.TEXT, 0.5)
+	var col := UI.GOLD if gold else Color(UI.GOLD, 0.45)
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var st := UI.box(Color("1c1608") if gold else UI.CARD, 30, col, 2)
 		b.add_theme_stylebox_override(state, st)
@@ -299,7 +299,7 @@ func _card(title: String, sub: String, icon_name: String, gold: bool, kind: Stri
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.custom_minimum_size = Vector2(84, 84)
-	ic.modulate = UI.GOLD if gold else UI.TEXT
+	ic.modulate = UI.GOLD
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(ic)
 	var l1 := UI.label(title, 32)
