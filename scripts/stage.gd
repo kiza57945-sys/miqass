@@ -34,7 +34,6 @@ var view := TextureRect.new()
 var items: Array = []
 var current: Node2D
 var time := 0.0
-var zoom := 1.0
 var brush := false
 var brush_cb := Callable()
 var _drag := false
@@ -152,7 +151,6 @@ func remove_current() -> void:
 func set_time(t: float) -> void:
 	time = t
 	mat.set_shader_parameter("t", t)
-	media.scale = Vector2.ONE * zoom
 	decor.time = t
 	decor.queue_redraw()
 	for it in items:

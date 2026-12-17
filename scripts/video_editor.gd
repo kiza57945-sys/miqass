@@ -11,7 +11,11 @@ var captions: Array = [] # {path, start, end, text, starts, tr} بزمن الم�
 var cap_panel: Control
 const PREVIEW_FPS := 5.0
 const FPS := 30
-const TRANSITIONS := [["بدون", "x"], ["تلاشي", "contrast"], ["زووم", "zoom-in"], ["بياض", "zap"]]
+const TRANSITIONS := [["بدون", "x"], ["تلاشي", "contrast"], ["زووم", "zoom-in"], ["بياض", "zap"],
+	["انزلاق يمين", "arrow-right"], ["انزلاق يسار", "arrow-left"], ["صعود", "arrow-up-from-line"],
+	["دوران", "rotate-cw"], ["ضبابي", "droplet"], ["تشويش", "activity"]]
+## [الاسم، طول اللقطة بالثواني]
+const MONTAGE := [["إيقاع سريع", 1.0], ["متوسط", 2.0], ["سينمائي هادئ", 3.5]]
 
 var main: Control
 var source := ""
@@ -220,6 +224,7 @@ func _make_tab(tab: String) -> Control:
 	match tab:
 		"edit":
 			box.add_child(UI.toolgrid([
+				["clapperboard", "مونتاج", _show_sub.bind("montage")],
 				["scissors", "تقسيم", _split],
 				["gauge", "السرعة", _show_sub.bind("speed")],
 				["arrow-left-right", "الانتقالات", _show_sub.bind("trans")],
@@ -235,6 +240,19 @@ func _make_tab(tab: String) -> Control:
 				["plus", "فيديو", func(): Media.pick("video", _import)],
 				["volume-x", "كتم", _mute],
 				["snowflake", "تجميد", _freeze]], 6))
+		"montage":
+			box.add_child(UI.toolgrid([
+				["image", "إضافة صورة", func(): Media.pick("image", _import_image)],
+				["arrow-right", "قص ما قبل", _trim.bind(true)],
+				["arrow-left", "قص ما بعد", _trim.bind(false)],
+				["rotate-ccw", "عكس الزمن", _reverse],
+				["layers", "انتقال للكل", _trans_all]], 5))
+			box.add_child(UI.label("مونتاج تلقائي بضغطة", 20, UI.MUTED))
+			var list := []
+			for p in MONTAGE:
+				list.append([p[0], _auto_montage.bind(p[1]), "wand-sparkles"])
+			box.add_child(UI.strip(list))
+			box.add_child(UI.slider("مدة الصورة", 0.5, 10.0, 3.0, _still_length))
 		"motion":
 			var list := []
 			for i in MOTIONS.size():
@@ -267,11 +285,10 @@ func _make_tab(tab: String) -> Control:
 			var list := []
 			for i in TRANSITIONS.size():
 				list.append([TRANSITIONS[i][0], _set_clip.bind("trans", i), TRANSITIONS[i][1]])
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
+			var tools := []
 			for it in list:
-				row.add_child(UI.tile(it[2], it[0], it[1], 130))
-			box.add_child(row)
+				tools.append([it[2], it[0], it[1]])
+			box.add_child(UI.toolrow(tools))
 			box.add_child(UI.label("الانتقال يُطبّق في بداية المقطع الحالي", 20, UI.MUTED))
 		"filters":
 			var tiles := []
@@ -284,7 +301,7 @@ func _make_tab(tab: String) -> Control:
 			box.add_child(_thumb_row(tiles))
 		"speed":
 			var list := []
-			for sp in [0.3, 0.5, 1.0, 1.5, 2.0, 4.0]:
+			for sp in [0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0]:
 				list.append(["%sx" % sp, _set_clip.bind("speed", sp), "gauge"])
 			box.add_child(UI.strip(list))
 			box.add_child(UI.label("تغيير السرعة يكتم صوت المقطع", 20, UI.MUTED))
@@ -500,7 +517,29 @@ func _decor(prop: String, value) -> void:
 	stage.decor.queue_redraw()
 
 func _source_time(c: Dictionary, local: float) -> float:
-	return c["in"] if c.get("freeze", false) else c["in"] + local * c["speed"]
+	if c.get("freeze", false):
+		return c["in"]
+	if c.get("reverse", false):
+		return maxf(c["in"], c["out"] - local * c["speed"] - 0.001)
+	return c["in"] + local * c["speed"]
+
+## الصوت يُحذف من الصور والمقاطع المجمدة والمعكوسة
+func _silent(c: Dictionary) -> bool:
+	return c.get("mute", false) or c.get("freeze", false) or c.get("reverse", false)
+
+## يقسم المقطع بعد local ثانية من بدايته إلى [الأول، الثاني] بترتيب العرض
+func _cut(c: Dictionary, local: float) -> Array:
+	var first := c.duplicate()
+	var second := c.duplicate()
+	if c.get("reverse", false):
+		var at: float = c["out"] - local * c["speed"]
+		first["in"] = at
+		second["out"] = at
+	else:
+		var at: float = c["in"] + local * c["speed"]
+		first["out"] = at
+		second["in"] = at
+	return [first, second]
 
 func _caption_at(path: String, src: float) -> Dictionary:
 	for cap in captions:
@@ -517,13 +556,30 @@ func _apply_clip(i: int, local: float) -> void:
 	var at_src := _source_time(c, local)
 	stage.captions.show_line(_caption_at(c["path"], at_src), at_src)
 	var k := clampf(local / 0.5, 0.0, 1.0)
-	stage.zoom = 1.0
+	_apply_transition(int(c["trans"]), k)
+
+## k من 0 إلى 1 خلال أول نصف ثانية من المقطع
+func _apply_transition(kind: int, k: float) -> void:
+	var m: TextureRect = stage.media
+	var rest := pow(1.0 - k, 2)
 	var tint := 1.0
-	match c["trans"]:
+	var soft := 0.0
+	match kind:
 		1: tint = k
-		2: stage.zoom = 1.0 + 0.45 * pow(1.0 - k, 2)
+		2: m.scale *= 1.0 + 0.45 * rest
 		3: tint = 1.0 + 4.0 * (1.0 - k)
+		4: m.position.x -= m.size.x * rest
+		5: m.position.x += m.size.x * rest
+		6: m.position.y += m.size.y * rest
+		7:
+			m.rotation += rest * 1.4
+			m.scale *= 1.0 + 0.4 * rest
+		8: soft = 5.0 * (1.0 - k)
+		9:
+			if k < 1.0:
+				stage.set_param("fx", 1)
 	stage.set_param("tint", tint)
+	stage.set_param("soft", soft)
 
 func _show_texture(file: String) -> void:
 	if file != _shown:
@@ -580,13 +636,13 @@ func _sync_audio() -> void:
 		return
 	var at := _locate(time)
 	var c: Dictionary = clips[at[0]]
-	var key: String = music if music != "" else "%d|%s|%s" % [at[0], c["path"], c.get("mute", false)]
+	var key: String = music if music != "" else "%d|%s|%s" % [at[0], c["path"], _silent(c)]
 	if key == _audio_key:
 		return
 	_audio_key = key
 	if music != "":
 		Media.plugin.audioPlay(music, int(time * 1000.0))
-	elif c["speed"] == 1.0 and not c.get("mute", false) and not c.get("freeze", false):
+	elif c["speed"] == 1.0 and not _silent(c):
 		Media.plugin.audioPlay(c["path"], int(_source_time(c, at[1]) * 1000.0))
 	else:
 		Media.plugin.audioStop()
@@ -599,20 +655,117 @@ func _stop_audio() -> void:
 func _exit_tree() -> void:
 	_stop_audio()
 
-func _split() -> void:
+## المقطع تحت المؤشر إن كان القص بعيداً بما يكفي عن طرفيه، وإلا فارغ
+func _cut_here() -> Array:
 	var at := _locate(time)
 	if at[0] < 0:
-		return
-	var c: Dictionary = clips[at[0]]
-	var cut: float = c["in"] + at[1] * c["speed"]
-	if cut - c["in"] < 0.2 or c["out"] - cut < 0.2:
+		return []
+	var length := _length(clips[at[0]])
+	if at[1] < 0.2 or length - at[1] < 0.2:
 		UI.toast("المكان قريب جداً من طرف المقطع")
+		return []
+	return [at[0], _cut(clips[at[0]], at[1])]
+
+func _split() -> void:
+	var cut := _cut_here()
+	if cut.is_empty():
 		return
 	_snap()
-	var second := c.duplicate()
-	second["in"] = cut
-	c["out"] = cut
-	clips.insert(at[0] + 1, second)
+	clips[cut[0]] = cut[1][0]
+	clips.insert(cut[0] + 1, cut[1][1])
+	_rebuild()
+
+## يحذف جزء المقطع قبل المؤشر أو بعده
+func _trim(before: bool) -> void:
+	var cut := _cut_here()
+	if cut.is_empty():
+		return
+	_snap()
+	var start := 0.0
+	for i in cut[0]:
+		start += _length(clips[i])
+	clips[cut[0]] = cut[1][1 if before else 0]
+	if before:
+		time = start
+	_rebuild()
+
+func _reverse() -> void:
+	var i: int = _locate(time)[0]
+	if i < 0 or clips[i].get("freeze", false):
+		UI.toast("اختر مقطع فيديو")
+		return
+	var on: bool = not clips[i].get("reverse", false)
+	_set_clip("reverse", on)
+	UI.toast("المقطع معكوس وبلا صوت" if on else "عاد الاتجاه الطبيعي")
+
+func _trans_all() -> void:
+	var i: int = _locate(time)[0]
+	if i < 0:
+		return
+	_snap()
+	var kind: int = clips[i]["trans"]
+	for c in clips:
+		c["trans"] = kind
+	_rebuild()
+	UI.toast("طُبّق انتقال المقطع الحالي على الكل")
+
+## يقطع كل المقاطع إلى لقطات قصيرة وينوّع الحركة والانتقال بينها
+func _auto_montage(shot: float) -> void:
+	if clips.is_empty():
+		return
+	_set_playing(false)
+	_snap()
+	var out := []
+	for c in clips:
+		var rest: Dictionary = c.duplicate()
+		while not rest.get("image", false) and _length(rest) > shot * 1.5:
+			var parts := _cut(rest, shot)
+			out.append(parts[0])
+			rest = parts[1]
+		out.append(rest)
+	var moves := [1, 3, 2, 4, 5]
+	var links := [2, 4, 8, 5, 3] if shot < 2.0 else [1, 2, 1, 8, 1]
+	for i in out.size():
+		out[i]["motion"] = moves[i % moves.size()]
+		out[i]["trans"] = 0 if i == 0 else links[(i - 1) % links.size()]
+	clips = out
+	time = 0.0
+	_rebuild()
+	UI.toast("مونتاج جاهز: %d لقطة. زر التراجع يعيد الأصل" % clips.size())
+
+# ---------- الصور ----------
+
+func _import_image(path: String) -> void:
+	var img: Image = Media.load_image(path)
+	if img == null:
+		UI.toast("تعذر قراءة الصورة")
+		return
+	var k := 1280.0 / maxi(img.get_width(), img.get_height())
+	if k < 1.0:
+		img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	var dir := "user://frames_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var file := dir + "/00000.jpg"
+	if img.save_jpg(file, 0.92) != OK:
+		UI.toast("تعذر حفظ الصورة")
+		return
+	_snap()
+	var still := {"path": file, "in": 0.0, "out": 3.0, "speed": 1.0, "frames": [file], "fx": 0, "trans": 1, "motion": 1,
+		"flip": false, "mute": true, "freeze": true, "image": true}
+	var i: int = _locate(time)[0]
+	clips.insert(i + 1, still)
+	var start := 0.0
+	for n in i + 1:
+		start += _length(clips[n])
+	time = start + 0.6
+	_rebuild()
+
+## مدة الصورة أو اللقطة المجمدة
+func _still_length(v: float) -> void:
+	var i: int = _locate(time)[0]
+	if i < 0 or not clips[i].get("freeze", false):
+		return
+	clips[i]["out"] = clips[i]["in"] + v
 	_rebuild()
 
 func _duplicate() -> void:
@@ -680,7 +833,7 @@ func make_captions(lang: String) -> void:
 	_set_playing(false)
 	var paths := []
 	for c in clips:
-		if not paths.has(c["path"]):
+		if not c.get("image", false) and not paths.has(c["path"]):
 			paths.append(c["path"])
 	var ld := UI.loading("نكتب الكلام", false)
 	var found := []
@@ -810,7 +963,9 @@ func _export() -> void:
 		var at := _locate(t)
 		var c: Dictionary = clips[at[0]]
 		_apply_clip(at[0], at[1])
-		if Media.plugin.frame(c["path"], int(_source_time(c, at[1]) * 1000.0), maxi(size_px.x, size_px.y), src_file):
+		if c.get("image", false):
+			_show_texture(c["frames"][0])
+		elif Media.plugin.frame(c["path"], int(_source_time(c, at[1]) * 1000.0), maxi(size_px.x, size_px.y), src_file):
 			_shown = ""
 			_show_texture(src_file)
 		stage.set_time(t)
@@ -821,7 +976,7 @@ func _export() -> void:
 			break
 	var segments := []
 	for c in clips:
-		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"], "mute": c.get("mute", false) or c.get("freeze", false)})
+		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"], "mute": _silent(c)})
 	var cancelled := ld.cancelled
 	ld.set_progress(1.0, "دمج الصوت")
 	await get_tree().process_frame

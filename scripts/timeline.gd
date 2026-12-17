@@ -155,6 +155,8 @@ func draw_track(c: Control) -> void:
 		for k in range(k0, k1):
 			var tw := minf(TILE_W, w - k * TILE_W)
 			var src: float = cl["in"] + ((k * TILE_W + TILE_W / 2.0) / PPS) * cl["speed"]
+			if cl.get("reverse", false):
+				src = cl["out"] - (src - cl["in"])
 			var tex := _thumb(cl, src)
 			if tex == null:
 				continue
