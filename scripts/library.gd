@@ -1,14 +1,19 @@
 extends Control
-## مكتبة الصور: بحث في صور الملك العام (Openverse)، وخلفيات ومحفوظات تعمل دون إنترنت
+## مكتبة الصور: بحث في صور الملك العام (Openverse وويكيميديا كومنز)، وخلفيات ومحفوظات تعمل دون إنترنت
 
 const DIR := "user://library"
 const API := "https://api.openverse.org/v1/images/?license=cc0,pdm&page_size=12&mature=false&q="
+## الملك العام و CC0 فقط: لا تحتاج إذناً ولا نسبة
+const COMMONS := "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url&iiurlwidth=330&gsrsearch="
+const COMMONS_FILTER := " filetype:bitmap haswbstatement:P275=Q6938433|P6216=Q19652"
 const HEADERS := ["User-Agent: Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)"]
 const IDEAS := [["طبيعة", "nature"], ["سماء", "sky"], ["مدينة", "city"], ["ورد", "flowers"], ["صحراء", "desert"], ["قهوة", "coffee"]]
 const GRADIENTS := [["ffb347", "1a1a40"], ["ff5f9e", "2b1055"], ["00c6a7", "0b1d3a"], ["f2b705", "0b0b0b"], ["7f7fd5", "91eae4"], ["d7261e", "1a0505"]]
 
 var on_pick := Callable()
 var closed := Callable()
+var source := "openverse" # أو commons
+var _source_button: Button
 var results := 0 # عدد نتائج آخر بحث
 var search := LineEdit.new()
 var grid := GridContainer.new()
@@ -49,10 +54,12 @@ func _ready() -> void:
 	for i in IDEAS:
 		ideas.append([i[0], find.bind(i[1])])
 	v.add_child(UI.strip(ideas))
-	v.add_child(UI.strip([
+	var tools := UI.strip([
 		["محفوظاتي", show_saved, "folder-open"],
 		["خلفيات", show_backgrounds, "palette"],
-		["بينترست", _pinterest, "external-link"]]))
+		["المصدر: Openverse", toggle_source, "globe"]])
+	_source_button = tools.get_child(0).get_child(2)
+	v.add_child(tools)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(status)
 
@@ -146,12 +153,27 @@ func _from_phone() -> void:
 		_keep(img)
 		show_saved())
 
-## بينترست لا يسمح بجلب صوره داخل التطبيقات، فنفتح موقعه الرسمي ويحفظ المستخدم ما يحق له
-func _pinterest() -> void:
-	var q := search.text.strip_edges()
-	var url := "https://www.pinterest.com/search/pins/?q=" + (q if q != "" else "wallpaper").uri_encode()
-	status.text = "احفظ الصورة من بينترست ثم أضفها بزر «من هاتفي». الصور ملك أصحابها، فاستخدم ما يحق لك."
-	OS.shell_open(url)
+func toggle_source() -> void:
+	source = "commons" if source == "openverse" else "openverse"
+	_source_button.text = "المصدر: %s" % ("ويكيميديا" if source == "commons" else "Openverse")
+	if search.text.strip_edges() != "":
+		find(search.text)
+
+## يوحد شكل نتائج المصدرين: [{url, thumbnail}]
+func _parse(data) -> Array:
+	if not data is Dictionary:
+		return []
+	if source == "openverse":
+		return data.get("results", [])
+	var out := []
+	for page in data.get("query", {}).get("pages", {}).values():
+		var info: Array = page.get("imageinfo", [])
+		if info.is_empty() or not info[0].has("thumburl"):
+			continue
+		var small: String = info[0]["thumburl"]
+		# نسخة بعرض 1280 بدل الأصل الضخم، والأصل احتياط
+		out.append({"thumbnail": small, "url": small.replace("/330px-", "/1280px-"), "original": info[0]["url"]})
+	return out
 
 func find(query: String) -> void:
 	query = query.strip_edges()
@@ -167,7 +189,10 @@ func find(query: String) -> void:
 	_request = HTTPRequest.new()
 	_request.timeout = 20.0
 	add_child(_request)
-	if _request.request(API + query.uri_encode(), HEADERS) != OK:
+	var url := API + query.uri_encode()
+	if source == "commons":
+		url = COMMONS + (query + COMMONS_FILTER).uri_encode()
+	if _request.request(url, HEADERS) != OK:
 		status.text = "لا يوجد اتصال. استخدم «محفوظاتي» أو «خلفيات»"
 		return
 	var r: Array = await _request.request_completed
@@ -177,12 +202,12 @@ func find(query: String) -> void:
 		status.text = "بلغت حد البحث المجاني، حاول بعد قليل" if r[1] == 429 else "تعذر الاتصال. استخدم «محفوظاتي» أو «خلفيات»"
 		return
 	var data = JSON.parse_string(r[3].get_string_from_utf8())
-	var list: Array = data.get("results", []) if data is Dictionary else []
+	var list := _parse(data)
 	if list.is_empty():
 		status.text = "لا نتائج. جرّب كلمة بالإنجليزية"
 		return
 	results = list.size()
-	status.text = "صور ملك عام (CC0) من Openverse"
+	status.text = "صور ملك عام من %s، لا تحتاج إذناً" % ("ويكيميديا كومنز" if source == "commons" else "Openverse")
 	for item in list:
 		var cell := _cell(UI.icon("image"), _download.bind(item))
 		_thumb(cell, str(item.get("thumbnail", item.get("url", ""))), gen)
@@ -212,6 +237,8 @@ func _download(item: Dictionary) -> void:
 	status.text = "ننزّل الصورة…"
 	var gen := _generation
 	var img := await _fetch(str(item.get("url", "")), 15000000)
+	if img == null and item.has("original"):
+		img = await _fetch(str(item["original"]), 15000000)
 	if img == null: # المصدر الأصلي كبير أو بصيغة أخرى
 		img = await _fetch(str(item.get("thumbnail", "")), 3000000)
 	_busy = false
