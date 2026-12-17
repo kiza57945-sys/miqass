@@ -101,7 +101,7 @@ func _dot(c: Color) -> Texture2D:
 
 func icon(n: String) -> Texture2D:
 	if n.begins_with("st:"):
-		return load("res://stickers/%s.svg" % n.substr(3))
+		return load("res://stickers/%s.webp" % n.substr(3))
 	return load("res://icons/%s.svg" % n)
 
 func all_icon_paths() -> Array:
