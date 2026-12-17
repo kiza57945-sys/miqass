@@ -45,6 +45,7 @@ func _fill() -> void:
 	add_child(_chips(TARGETS, target, func(c): target = c; _fill()))
 	add_child(UI.strip([["ترجم", func(): editor.translate_captions(speech_lang, target), "languages"],
 		["بدون ترجمة", editor.clear_translation, "ban"], ["حذف النص", editor.clear_captions, "trash"]]))
+	add_child(UI.button("حمّل الكل للعمل دون إنترنت", func(): Speech.offline_pack(speech_lang, target), UI.CARD, "cloud-download"))
 	add_child(UI.label("أول ترجمة للغة تحمّل نموذجها، ثم تعمل بلا إنترنت", 18, UI.MUTED))
 	var styles := []
 	for i in CaptionView.STYLES.size():

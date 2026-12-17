@@ -124,10 +124,11 @@ object MiqassSpeech {
                     var n = 0
                     val step = rate / 16000.0
                     while (next < frames && n < out.size) {
-                        val at = next.toInt() * channels
+                        val first = next.toInt()
+                        val last = (next + step).toInt().coerceIn(first + 1, frames)
                         var sum = 0
-                        for (c in 0 until channels) sum += pcm.get(at + c)
-                        out[n++] = (sum / channels).toShort()
+                        for (at in first * channels until last * channels) sum += pcm.get(at)
+                        out[n++] = (sum / ((last - first) * channels)).toShort()
                         next += step
                     }
                     next -= frames

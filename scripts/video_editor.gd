@@ -1175,6 +1175,8 @@ func make_captions(lang: String) -> void:
 		if not c.get("image", false) and not paths.has(c["path"]):
 			paths.append(c["path"])
 	var ld := UI.loading("نكتب الكلام", false)
+	ld.set_progress(0.0, "تجهيز النموذج قد يستغرق دقيقة")
+	DisplayServer.screen_set_keep_on(true)
 	var found := []
 	var error := ""
 	for i in paths.size():
@@ -1184,10 +1186,11 @@ func make_captions(lang: String) -> void:
 		var r: Array = await Speech.wait(func(p): ld.set_progress((i + p) / paths.size()))
 		if not r[0]:
 			error = str(r[1])
-			break
+			continue
 		found.append_array(Speech.group(paths[i], JSON.parse_string(r[1])))
 	ld.queue_free()
 	busy = false
+	DisplayServer.screen_set_keep_on(false)
 	if not found.is_empty():
 		captions = found
 		cap_panel.refill()
