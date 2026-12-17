@@ -220,7 +220,14 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     private fun mux(segments: JSONArray, music: String) {
         val total = frameIndex * 1_000_000L / fps
         val parts = mutableListOf<Part>()
-        if (music.isNotEmpty()) parts.add(Part(music, 0, total, 0))
+        if (music.isNotEmpty()) {
+            // نكرر الموسيقى القصيرة حتى نهاية الفيديو
+            val found = extractor(music, "audio/")
+            val length = found?.second?.let { if (it.containsKey(MediaFormat.KEY_DURATION)) it.getLong(MediaFormat.KEY_DURATION) else 0L } ?: 0L
+            found?.first?.release()
+            if (length < 1_000_000L) parts.add(Part(music, 0, total, 0))
+            else for (at in 0 until total step length) parts.add(Part(music, 0, minOf(length, total - at), at))
+        }
         else {
             var at = 0L
             for (i in 0 until segments.length()) {
@@ -327,6 +334,9 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     }
 
     override fun onMainPause() = audioStop()
+
+    @UsedByGodot
+    fun audioToAac(input: String, out: String): Boolean = MiqassSpeech.toAac(input, out)
 
     @UsedByGodot
     fun speechStatus(): String = MiqassSpeech.status()
