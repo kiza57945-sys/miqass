@@ -315,7 +315,6 @@ func sticker_tools(video := false) -> VBoxContainer:
 	for k in Overlay.CTA:
 		ctas.append([Overlay.CTA[k][0], add_icon.bind("cta:" + k), Overlay.CTA[k][2]])
 	box.add_child(UI.strip(ctas))
-	box.add_child(_item_tools())
 	for group in Stickers.GROUPS:
 		box.add_child(UI.label(group, 20, UI.MUTED))
 		var grid := GridContainer.new()
@@ -332,7 +331,8 @@ func sticker_tools(video := false) -> VBoxContainer:
 			b.pressed.connect(add_icon.bind("st:" + code))
 			grid.add_child(b)
 		box.add_child(grid)
-	box.add_child(UI.label("Twemoji © CC-BY 4.0", 16, UI.MUTED))
+	box.add_child(_item_tools())
+	box.add_child(UI.label("Fluent Emoji © Microsoft", 16, UI.MUTED))
 	return box
 
 func look_tools() -> VBoxContainer:
