@@ -5,10 +5,8 @@ config/name="Miqass"
 config/icon="res://icon.svg"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.6", "Mobile")
-boot_splash/bg_color=Color(0.027451, 0.027451, 0.031373, 1)
-boot_splash/show_image=true
-boot_splash/image="res://splash.png"
-boot_splash/stretch_mode=0
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/show_image=false
 
 [autoload]
 UI="*res://scripts/ui.gd"

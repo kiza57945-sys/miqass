@@ -31,6 +31,7 @@ var _shown := ""
 var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
+const MOTIONS := ["بدون", "تقريب", "ابتعاد", "تحرك يمين", "تحرك يسار", "نبضة", "اهتزاز", "ميلان"]
 var _cat_ids := ["edit", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
@@ -84,7 +85,7 @@ func _ready() -> void:
 	bar.add_child(right)
 	v.add_child(bar)
 
-	timeline.scrubbed.connect(func(t): _seek(t, true))
+	timeline.scrubbed.connect(func(t): _audio_key = ""; _seek(t, true))
 	timeline.add_pressed.connect(func(): Media.pick("video", _import))
 	timeline.drag_started.connect(func(): _set_playing(false))
 	v.add_child(timeline)
@@ -217,11 +218,17 @@ func _make_tab(tab: String) -> Control:
 				["trash", "حذف", _delete],
 				["copy", "تكرار", _duplicate],
 				["mirror-rectangular", "عكس", _mirror],
+				["activity", "الحركة", _show_sub.bind("motion")],
 				["arrow-right", "تقديم", _move_left],
 				["arrow-left", "تأخير", _move_right],
 				["plus", "فيديو", func(): Media.pick("video", _import)],
 				["volume-x", "كتم", _mute],
 				["snowflake", "تجميد", _freeze]], 6))
+		"motion":
+			var list := []
+			for i in MOTIONS.size():
+				list.append([MOTIONS[i], _set_clip.bind("motion", i), "activity"])
+			box.add_child(UI.strip(list))
 		"audio":
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
@@ -326,7 +333,7 @@ func _redo_step() -> void:
 func _import(path: String) -> void:
 	busy = true
 	_set_playing(false)
-	if Media.plugin.has_method("importCopy"):
+	if Media.can("importCopy"):
 		var wait := UI.loading("ننسخ الفيديو", false)
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -406,6 +413,31 @@ func _rebuild() -> void:
 	_seek(minf(time, _total()))
 	timeline.set_time.call_deferred(minf(time, _total()))
 
+## حركة كاميرا على الصورة نفسها، تظهر في المعاينة والتصدير
+func _apply_motion(kind: int, local: float, length: float) -> void:
+	var m: TextureRect = stage.media
+	var u := clampf(local / length, 0.0, 1.0)
+	var zoom := 1.0
+	var shift := Vector2.ZERO
+	var angle := 0.0
+	match kind:
+		1: zoom = 1.0 + 0.25 * u
+		2: zoom = 1.25 - 0.25 * u
+		3, 4:
+			zoom = 1.2
+			shift.x = m.size.x * 0.09 * (u * 2.0 - 1.0) * (1.0 if kind == 3 else -1.0)
+		5: zoom = 1.0 + 0.12 * pow(1.0 - fmod(local * 2.0, 1.0), 3.0)
+		6:
+			zoom = 1.08
+			shift = Vector2(sin(local * 47.0), cos(local * 39.0)) * m.size.x * 0.012
+		7:
+			zoom = 1.15
+			angle = sin(local * 2.2) * 0.05
+	m.pivot_offset = m.size / 2.0
+	m.scale = Vector2(zoom, zoom)
+	m.position = shift
+	m.rotation = angle
+
 func _source_time(c: Dictionary, local: float) -> float:
 	return c["in"] if c.get("freeze", false) else c["in"] + local * c["speed"]
 
@@ -419,6 +451,7 @@ func _apply_clip(i: int, local: float) -> void:
 	var c: Dictionary = clips[i]
 	stage.set_param("fx", c["fx"])
 	stage.media.flip_h = c["flip"]
+	_apply_motion(int(c.get("motion", 0)), local, maxf(0.1, _length(c)))
 	var at_src := _source_time(c, local)
 	stage.captions.show_line(_caption_at(c["path"], at_src), at_src)
 	var k := clampf(local / 0.5, 0.0, 1.0)
@@ -465,12 +498,44 @@ func _toggle_play() -> void:
 
 func _set_playing(on: bool) -> void:
 	playing = on
+	_stop_audio()
 	if play_btn:
 		play_btn.icon = UI.icon("pause" if on else "play")
 
 func _process(delta: float) -> void:
 	if playing and not busy and not clips.is_empty():
-		_seek(fmod(time + delta, _total()))
+		var next := fmod(time + delta, _total())
+		if next < time: # عاد إلى البداية
+			_audio_key = ""
+		_seek(next)
+		_sync_audio()
+
+var _audio_key := ""
+
+## يشغّل صوت المقطع الحالي، أو الموسيقى إن وجدت (مثل ملف التصدير)
+func _sync_audio() -> void:
+	if not Media.can("audioPlay"):
+		return
+	var at := _locate(time)
+	var c: Dictionary = clips[at[0]]
+	var key: String = music if music != "" else "%d|%s|%s" % [at[0], c["path"], c.get("mute", false)]
+	if key == _audio_key:
+		return
+	_audio_key = key
+	if music != "":
+		Media.plugin.audioPlay(music, int(time * 1000.0))
+	elif c["speed"] == 1.0 and not c.get("mute", false) and not c.get("freeze", false):
+		Media.plugin.audioPlay(c["path"], int(_source_time(c, at[1]) * 1000.0))
+	else:
+		Media.plugin.audioStop()
+
+func _stop_audio() -> void:
+	_audio_key = ""
+	if Media.can("audioStop"):
+		Media.plugin.audioStop()
+
+func _exit_tree() -> void:
+	_stop_audio()
 
 func _split() -> void:
 	var at := _locate(time)

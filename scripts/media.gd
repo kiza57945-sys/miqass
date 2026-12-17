@@ -88,3 +88,11 @@ func save_photo(img: Image) -> void:
 				UI.toast("تم الحفظ ✓")
 	DisplayServer.file_dialog_show("حفظ الصورة", "", "miqass.png", false,
 		DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, PackedStringArray(["image/png"]), done)
+
+## وظائف إضافة أندرويد لا يراها has_method، لذلك نسألها بـ has_java_method
+func can(method: String) -> bool:
+	if plugin == null:
+		return false
+	if plugin.has_method("has_java_method"):
+		return plugin.has_java_method(method)
+	return plugin.has_method(method)

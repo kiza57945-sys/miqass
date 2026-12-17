@@ -2,7 +2,7 @@ extends VBoxContainer
 ## النص المكتوب أسفل الفيديو: كل كلمة تظهر وقت نطقها، وتحتها الترجمة
 
 const STYLES := [
-	{"n": "أصفر", "spoken": "ffc629", "rest": "ffffff", "bg": Color(0, 0, 0, 0)},
+	{"n": "أصفر", "spoken": "f2b705", "rest": "ffffff", "bg": Color(0, 0, 0, 0)},
 	{"n": "شريط أسود", "spoken": "ffffff", "rest": "8d8878", "bg": Color(0, 0, 0, 0.75)},
 	{"n": "كتابة تدريجية", "spoken": "ffffff", "rest": "00000000", "bg": Color(0, 0, 0, 0)},
 ]
