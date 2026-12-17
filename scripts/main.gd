@@ -16,6 +16,7 @@ var pending_template := {} # قالب اختير من صفحة القوالب
 
 func _ready() -> void:
 	theme = UI.theme
+	get_tree().quit_on_go_back = false
 	layout_direction = Control.LAYOUT_DIRECTION_RTL
 	# المقص يتحرك لحظة ثم تظهر الرئيسية
 	await get_tree().create_timer(1.4).timeout
@@ -25,6 +26,21 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if booting:
 		queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and screen and screen.has_method("_leave"):
+		screen.save_project() # حتى لا يضيع العمل إن أغلق النظام التطبيق
+
+## زر الرجوع في الهاتف: من المحرر إلى الرئيسية مع الحفظ، ومن الرئيسية يخرج
+func _back() -> void:
+	if booting or screen == null:
+		return
+	if not screen.has_method("_leave"):
+		get_tree().quit()
+	elif not (screen.get("busy") == true or screen.get("_busy") == true):
+		screen._leave()
 
 func _draw() -> void:
 	UI.backdrop(self, size)

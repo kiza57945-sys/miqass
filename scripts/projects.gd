@@ -38,7 +38,31 @@ static func ids() -> Array:
 	out.reverse()
 	return out
 
+## الفيديوهات والإطارات التي يستخدمها المشروع داخل مجلد التطبيق
+static func _files(id: String) -> Array:
+	var out := []
+	var mine := ProjectSettings.globalize_path("user://media/")
+	for c in read(id).get("clips", []):
+		if str(c.path).begins_with(mine):
+			out.append(c.path)
+		for f in c.frames:
+			if str(f).begins_with("user://frames_"):
+				out.append(f)
+	return out
+
 static func remove(id: String) -> void:
+	var unused := {}
+	for f in _files(id):
+		unused[f] = true
+	# لا نحذف ملفاً يستخدمه مشروع آخر
+	for other in ids():
+		if other != id:
+			for f in _files(other):
+				unused.erase(f)
+	for f in unused:
+		DirAccess.remove_absolute(f)
+		if f.begins_with("user://frames_"):
+			DirAccess.remove_absolute(f.get_base_dir()) # ينجح فقط إذا فرغ المجلد
 	for ext in ["json", "png", "source.png"]:
 		DirAccess.remove_absolute("%s/%s.%s" % [DIR, id, ext])
 

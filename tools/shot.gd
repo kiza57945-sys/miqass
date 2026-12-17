@@ -212,4 +212,12 @@ func _ready() -> void:
 	ed._seek(2.2)
 	await _wait(0.6)
 	await _save("26_trend_applied")
+	main._notification(NOTIFICATION_APPLICATION_PAUSED)
+	main._back()
+	await _wait(0.8)
+	var P = load("res://scripts/projects.gd")
+	var before: int = P.ids().size()
+	for id in P.ids():
+		P.remove(id)
+	print("REOPEN back_home=", not main.screen.has_method("_leave"), " deleted=", before, " left=", P.ids().size())
 	get_tree().quit()

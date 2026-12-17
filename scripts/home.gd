@@ -120,8 +120,21 @@ func _fill_projects() -> void:
 			for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 				open.add_theme_color_override(k, Color.WHITE)
 		row.add_child(open)
-		row.add_child(UI.icon_button("trash", func(): Projects.remove(id); _fill_projects()))
+		var trash := UI.icon_button("trash", func(): pass)
+		trash.pressed.connect(_confirm_delete.bind(trash, id))
+		row.add_child(trash)
 		col.add_child(row)
+
+## الضغطة الأولى تطلب التأكيد، والثانية تحذف
+func _confirm_delete(button: Button, id: String) -> void:
+	if button.text != "":
+		Projects.remove(id)
+		_fill_projects()
+		return
+	button.text = "تأكيد الحذف"
+	await get_tree().create_timer(3.0).timeout
+	if is_instance_valid(button):
+		button.text = ""
 
 func _templates() -> ScrollContainer:
 	var sc := ScrollContainer.new()
