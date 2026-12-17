@@ -11,6 +11,7 @@ var progress := 0.0
 var shown := 0.0
 var booting := true
 var screen: Control
+var pending_trend := {}
 var pending_template := {} # قالب اختير من صفحة القوالب
 
 func _ready() -> void:

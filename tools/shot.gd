@@ -199,4 +199,17 @@ func _ready() -> void:
 	ed._seek(2.0)
 	await _wait(0.8)
 	await _save("24_new")
+	main.go_home()
+	await _wait(0.6)
+	main.screen._page(1)
+	await _wait(0.5)
+	await _save("25_trends")
+	main.pending_trend = load("res://scripts/trends.gd").LIST[4]
+	main.open_editor("video", "fake.mp4", "sticker")
+	ed = main.screen
+	await _wait(3.5)
+	ed.clips[0]["turn"] = 1
+	ed._seek(2.2)
+	await _wait(0.6)
+	await _save("26_trend_applied")
 	get_tree().quit()
