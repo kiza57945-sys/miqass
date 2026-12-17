@@ -37,6 +37,7 @@ var captions := preload("res://scripts/caption_view.gd").new()
 var decor := preload("res://scripts/decor.gd").new()
 var fill := TextureRect.new() # خلفية مموهة تملأ الفراغ حول الفيديو
 var media := TextureRect.new()
+var pip := TextureRect.new() # فيديو صغير فوق الفيديو
 var mat := ShaderMaterial.new()
 var view := TextureRect.new()
 var items: Array = []
@@ -67,6 +68,12 @@ func _init() -> void:
 	vp.add_child(back)
 	vp.add_child(fill)
 	vp.add_child(media)
+	pip.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	pip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pip.stretch_mode = TextureRect.STRETCH_SCALE
+	pip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pip.hide()
+	vp.add_child(pip)
 	vp.add_child(captions)
 	vp.add_child(decor)
 	add_child(vp)
@@ -231,6 +238,15 @@ func remove_current() -> void:
 		items.erase(current)
 		current.queue_free()
 		current = null
+
+## يضع الفيديو الصغير: مركزه ونسبة عرضه من اللوحة
+func place_pip(tex: Texture2D, center: Vector2, width: float) -> void:
+	pip.texture = tex
+	var w := vp.size.x * width
+	var s := tex.get_size()
+	pip.size = Vector2(w, w * s.y / maxf(s.x, 1.0))
+	pip.position = Vector2(vp.size) * center - pip.size / 2.0
+	pip.show()
 
 func set_time(t: float) -> void:
 	time = t

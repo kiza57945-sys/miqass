@@ -32,6 +32,8 @@ var clips: Array = [] # {path, in, out, speed, frames, fx, trans}
 var time := 0.0
 var playing := false
 var music := ""
+var pip := {} # {path, frames, in, dur, start, x, y, w}
+var _pip_shown := ""
 var music_vol := 1.0
 var orig_vol := 1.0
 var busy := false
@@ -243,6 +245,11 @@ func _make_tab(tab: String) -> Control:
 	var box := VBoxContainer.new()
 	match tab:
 		"smart":
+			box.add_child(UI.strip([["فيديو فوق الفيديو", func(): Media.pick("video", _import_pip), "layers"],
+				["إزالته", _remove_pip, "trash"]]))
+			for s in [["حجمه", 0.15, 0.9, "w"], ["أفقي", 0.0, 1.0, "x"], ["رأسي", 0.0, 1.0, "y"]]:
+				box.add_child(UI.slider(s[0], s[1], s[2], float(pip.get(s[3], 0.4 if s[3] == "w" else 0.5)),
+					func(val): _pip_set(s[3], val)))
 			var epic := UI.button("مونتاج كامل بضغطة", _epic, UI.ACCENT, "wand-sparkles")
 			epic.mouse_filter = Control.MOUSE_FILTER_PASS
 			box.add_child(epic)
@@ -712,6 +719,83 @@ func _blend_next(frames: Array, i: int, frac: float) -> void:
 		m.set_shader_parameter("next_tex", ImageTexture.create_from_image(image))
 	m.set_shader_parameter("next_mix", clampf(frac, 0.0, 1.0))
 
+# ---------- فيديو فوق فيديو ----------
+
+func _import_pip(path: String) -> void:
+	if busy or clips.is_empty():
+		UI.toast("أضف الفيديو الأساسي أولاً")
+		return
+	busy = true
+	_set_playing(false)
+	if Media.can("importCopy"):
+		DirAccess.make_dir_recursive_absolute("user://media")
+		var local := ProjectSettings.globalize_path("user://media/%d.mp4" % Time.get_ticks_usec())
+		if Media.plugin.importCopy(path, local):
+			path = local
+	var meta = JSON.parse_string(Media.plugin.probe(path))
+	if not (meta is Dictionary) or float(meta.get("duration", 0)) <= 0:
+		busy = false
+		UI.toast("تعذر قراءة الفيديو")
+		return
+	var dur := minf(float(meta.duration) / 1000.0, 30.0)
+	var dir := "user://frames_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var ld := UI.loading("نجهّز الفيديو الصغير")
+	var total := int(ceil(dur * PREVIEW_FPS))
+	var frames: Array = []
+	for i in total:
+		var file := "%s/%05d.jpg" % [dir, i]
+		if Media.plugin.frame(path, int(i * 1000.0 / PREVIEW_FPS), 360, ProjectSettings.globalize_path(file)):
+			frames.append(file)
+		elif not frames.is_empty():
+			frames.append(frames.back())
+		ld.set_progress(float(i + 1) / total)
+		await get_tree().process_frame
+		if ld.cancelled or not is_inside_tree():
+			break
+	var ok := not ld.cancelled and not frames.is_empty()
+	ld.queue_free()
+	busy = false
+	if ok:
+		pip = {"path": path, "frames": frames, "in": 0.0, "dur": dur, "start": time, "x": 0.75, "y": 0.2, "w": 0.4}
+		_pip_shown = ""
+		_seek(time)
+		UI.toast("يبدأ من المؤشر. غيّر الحجم والمكان من المنزلقات")
+
+func _remove_pip() -> void:
+	pip = {}
+	stage.pip.hide()
+
+func _pip_set(key: String, value: float) -> void:
+	if not pip.is_empty():
+		pip[key] = value
+		_seek(time)
+
+## يضع إطار الفيديو الصغير للزمن t (من ملف مصدر أثناء التصدير)
+func _update_pip(t: float, size_px := 0, file := "") -> void:
+	if pip.is_empty() or t < pip.start or t >= pip.start + pip.dur:
+		stage.pip.hide()
+		return
+	var local: float = t - pip.start
+	var tex: Texture2D = null
+	if size_px > 0:
+		if Media.plugin.frame(pip.path, int((pip["in"] + local) * 1000.0), size_px, file):
+			var image := Image.load_from_file(file)
+			if image:
+				tex = ImageTexture.create_from_image(image)
+	else:
+		var frames: Array = pip.frames
+		var f: String = frames[clampi(int(local * PREVIEW_FPS), 0, frames.size() - 1)]
+		if f != _pip_shown or stage.pip.texture == null:
+			_pip_shown = f
+			var image := Image.load_from_file(f)
+			if image:
+				tex = ImageTexture.create_from_image(image)
+		else:
+			tex = stage.pip.texture
+	if tex:
+		stage.place_pip(tex, Vector2(pip.x, pip.y), pip.w)
+
 func _fmt(t: float) -> String:
 	return "%02d:%02d" % [int(t) / 60, int(t) % 60]
 
@@ -733,6 +817,7 @@ func _seek(t: float, from_user := false) -> void:
 	var i := clampi(int(pos), 0, frames.size() - 1)
 	_show_texture(frames[i])
 	_blend_next(frames, i, pos - i if not c.get("freeze", false) else 0.0)
+	_update_pip(t)
 	stage.set_time(t)
 
 func _toggle_play() -> void:
@@ -1354,7 +1439,7 @@ func refresh_caption() -> void:
 func save_project(notify := false) -> void:
 	if clips.is_empty() or busy:
 		return
-	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music, "mvol": music_vol, "ovol": orig_vol,
+	var data := {"kind": "video", "clips": clips, "captions": captions, "pip": pip, "music": music, "mvol": music_vol, "ovol": orig_vol,
 		"caption_style": stage.captions.style, "stage": Projects.stage_data(stage)}
 	var thumb := Image.load_from_file(clips[0]["frames"][0])
 	var ok := Projects.write(project_id, data, thumb)
@@ -1373,6 +1458,7 @@ func _load_project() -> void:
 			c[k] = int(c[k])
 	captions = data.get("captions", [])
 	music = data.get("music", "")
+	pip = data.get("pip", {})
 	music_vol = float(data.get("mvol", 1.0))
 	orig_vol = float(data.get("ovol", 1.0))
 	stage.captions.style = int(data.get("caption_style", 0))
@@ -1417,6 +1503,7 @@ func _export() -> void:
 		elif Media.plugin.frame(c["path"], int(_source_time(c, at[1]) * 1000.0), maxi(size_px.x, size_px.y), src_file):
 			_shown = ""
 			_show_texture(src_file)
+		_update_pip(t, maxi(size_px.x, size_px.y) / 2, ProjectSettings.globalize_path("user://export_pip.jpg"))
 		stage.set_time(t)
 		var img := await stage.snapshot()
 		ok = Media.plugin.encodeFrame(img.get_data())
@@ -1439,4 +1526,5 @@ func _export() -> void:
 	ld.queue_free()
 	busy = false
 	_shown = ""
+	_pip_shown = ""
 	_seek(time)

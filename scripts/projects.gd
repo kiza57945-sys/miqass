@@ -41,6 +41,13 @@ static func ids() -> Array:
 ## الفيديوهات والإطارات التي يستخدمها المشروع داخل مجلد التطبيق
 static func _files(id: String) -> Array:
 	var out := []
+	var small: Dictionary = read(id).get("pip", {})
+	if not small.is_empty():
+		if str(small.path).begins_with(ProjectSettings.globalize_path("user://media/")):
+			out.append(small.path)
+		for f in small.frames:
+			if str(f).begins_with("user://frames_"):
+				out.append(f)
 	var mine := ProjectSettings.globalize_path("user://media/")
 	for c in read(id).get("clips", []):
 		if str(c.path).begins_with(mine):
