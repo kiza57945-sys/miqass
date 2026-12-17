@@ -284,6 +284,7 @@ func _make_tab(tab: String) -> Control:
 				["rotate-cw", "تدوير", _turn],
 				["mirror-rectangular", "قلب رأسي", _vflip],
 				["zoom-in", "تكبير", _show_sub.bind("zoom")],
+				["sliders-horizontal", "تحكم كامل", _show_sub.bind("control")],
 				["arrow-right", "تقديم", _move_left],
 				["arrow-left", "تأخير", _move_right],
 				["plus", "فيديو", func(): Media.pick("video", _import)],
@@ -314,8 +315,16 @@ func _make_tab(tab: String) -> Control:
 			for i in MOTIONS.size():
 				list.append([MOTIONS[i], _set_clip.bind("motion", i), "activity"])
 			box.add_child(UI.strip(list))
+		"control":
+			var at := _locate(time)
+			var cur: Dictionary = clips[at[0]] if at[0] >= 0 else {}
+			box.add_child(UI.label("تحكم حر بالمقطع الحالي", 20, UI.GOLD))
+			for s in [["الحجم", 0.3, 3.0, "zoom", 1.0], ["أفقي", -0.6, 0.6, "px", 0.0], ["رأسي", -0.6, 0.6, "py", 0.0],
+					["تدوير", -180.0, 180.0, "rot", 0.0], ["الشفافية", 0.0, 1.0, "alpha", 1.0], ["صوت المقطع", 0.0, 2.0, "vol", 1.0]]:
+				box.add_child(UI.slider(s[0], s[1], s[2], float(cur.get(s[3], s[4])), _live.bind(s[3])))
+			box.add_child(UI.strip([["تصفير", _reset_control, "rotate-ccw"], ["التحكم للكل", _control_all, "check"]]))
 		"zoom":
-			box.add_child(UI.slider("تكبير المقطع", 1.0, 3.0, 1.0, _zoom_clip))
+			box.add_child(UI.slider("تكبير المقطع", 0.3, 3.0, 1.0, _zoom_clip))
 		"audio":
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
@@ -573,10 +582,35 @@ func _vflip() -> void:
 		_set_clip("vflip", not clips[i].get("vflip", false))
 
 func _zoom_clip(v: float) -> void:
+	_live(v, "zoom")
+
+## يغيّر خاصية للمقطع الحالي فوراً دون إعادة بناء الشريط
+func _live(v: float, key: String) -> void:
 	var i: int = _locate(time)[0]
 	if i >= 0:
-		clips[i]["zoom"] = v
+		clips[i][key] = v
 		_seek(time)
+
+func _reset_control() -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		_snap()
+		for k in ["zoom", "px", "py", "rot", "alpha", "vol"]:
+			clips[i].erase(k)
+		_show_sub("control")
+		_seek(time)
+
+func _control_all() -> void:
+	var i: int = _locate(time)[0]
+	if i < 0:
+		return
+	_snap()
+	for c in clips:
+		for k in ["zoom", "px", "py", "rot", "alpha", "vol"]:
+			if clips[i].has(k):
+				c[k] = clips[i][k]
+	_seek(time)
+	UI.toast("طُبّق على كل المقاطع")
 
 ## يضاف فوق حركة المقطع
 func _apply_transform(c: Dictionary) -> void:
@@ -590,7 +624,9 @@ func _apply_transform(c: Dictionary) -> void:
 		var shown := t * fit
 		k *= minf(m.size.x / shown.y, m.size.y / shown.x)
 	m.scale *= k
-	m.rotation += turn * PI / 2.0
+	m.rotation += turn * PI / 2.0 + deg_to_rad(float(c.get("rot", 0.0)))
+	m.position += Vector2(float(c.get("px", 0.0)), float(c.get("py", 0.0))) * m.size
+	m.material.set_shader_parameter("alpha", float(c.get("alpha", 1.0)))
 	if c.has("focus") and m.texture: # تقريب على مكان الحركة دون إظهار حواف
 		var t := m.texture.get_size()
 		var shown := t * minf(m.size.x / t.x, m.size.y / t.y)
@@ -1512,7 +1548,7 @@ func _export() -> void:
 			break
 	var segments := []
 	for c in clips:
-		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"], "mute": _silent(c)})
+		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"], "mute": _silent(c), "vol": float(c.get("vol", 1.0))})
 	var cancelled := ld.cancelled
 	ld.set_progress(1.0, "دمج الصوت")
 	await get_tree().process_frame

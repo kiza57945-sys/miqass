@@ -14,6 +14,7 @@ uniform float chroma_blue = 0.0; // 0 أخضر، 1 أزرق
 // 1 glitch, 2 VHS, 3 RGB, 4 بكسل, 5 وميض, 6 مرآة, 7 اهتزاز, 8 نبض, 9 فيلم قديم, 10 زووم ضبابي, 11 تسريب ضوء, 12 ثلج, 13 تموج, 14 أربع نسخ, 15 بريق
 uniform int fx = 0;
 uniform float t = 0.0;
+uniform float alpha = 1.0;
 uniform sampler2D next_tex : filter_linear;
 uniform float next_mix = 0.0; // مزج الإطار التالي لمعاينة أسلس
 uniform float tint = 1.0;
@@ -94,5 +95,5 @@ void fragment() {
 	c.rgb *= 1.0 - vignette * smoothstep(0.25, 0.75, distance(UV, vec2(0.5)));
 	c.rgb *= tint;
 	if (UV.y < bars || UV.y > 1.0 - bars) c = vec4(0.0, 0.0, 0.0, 1.0);
-	COLOR = vec4(clamp(c.rgb, 0.0, 1.0), c.a);
+	COLOR = vec4(clamp(c.rgb, 0.0, 1.0), c.a * alpha);
 }
