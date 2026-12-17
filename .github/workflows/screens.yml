@@ -6,8 +6,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B='https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=2&prop=imageinfo&iiprop=url&iiurlwidth=330'
-          UA='Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)'
-          for q in 'desert filetype:bitmap haswbstatement:P275=Q6938433|P6216=Q19652' 'desert filetype:bitmap haswbstatement:P275=Q6938433' 'desert filetype:bitmap haswbstatement:P6216=Q19652'; do
-            echo "== $q"; curl -sG -A "$UA" "$B" --data-urlencode "gsrsearch=$q" | head -c 1500; echo
-          done
+          cat > t.py <<'PY'
+          import json,time,urllib.request,urllib.parse
+          B='https://commons.wikimedia.org/w/api.php?'
+          def go(q,extra=True):
+              p=dict(action='query',format='json',generator='search',gsrnamespace=6,gsrlimit=40,prop='imageinfo',iiprop='url|extmetadata',iiurlwidth=330,iiextmetadatafilter='License',gsrsearch=q,maxlag=None)
+              p.pop('maxlag')
+              r=urllib.request.urlopen(urllib.request.Request(B+urllib.parse.urlencode(p),headers={'User-Agent':'Miqass/1.1 (+https://github.com/kiza57945-sys/miqass)'}),timeout=30).read()
+              d=json.loads(r)
+              pages=d.get('query',{}).get('pages',{}).values()
+              lic=[x['imageinfo'][0].get('extmetadata',{}).get('License',{}).get('value') for x in pages if 'imageinfo' in x]
+              print(q,'| error' if 'error' in d else '', d.get('error',{}).get('code',''), len(lic), lic)
+              for x in list(pages)[:1]: print(x['imageinfo'][0].get('thumburl'))
+          for q in ['desert','desert filetype:bitmap','desert cc-zero','desert incategory:CC-Zero']:
+              go(q); time.sleep(3)
+          PY
+          python3 t.py
