@@ -1,4 +1,6 @@
 extends Node2D
+
+const Animated := preload("res://scripts/animated.gd")
 ## نص مزخرف أو ملصق أيقونة. الحركة دالة في الزمن حتى يطابق التصدير المعاينة
 
 ## زخرفات: خط + ألوان + رموز جانبية متحركة + خط زخرفي سفلي + حركة افتراضية
@@ -201,6 +203,10 @@ func _draw() -> void:
 
 func apply_time(t: float) -> void:
 	var u := t - start
+	if icon_name.begins_with("an:") and body and body.get_child_count() > 0:
+		var a: Array = Animated.LIST[icon_name.substr(3)]
+		var i := int(maxf(u, 0.0) * a[1]) % int(a[0])
+		(body.get_child(0).texture as AtlasTexture).region = Rect2(i % 6 * 128, i / 6 * 128, 128, 128)
 	if _cta_icon != null or icon_name.begins_with("cta:"):
 		# بعد ثانية ونصف «يُضغط» الزر وتتغير حالته
 		var done := fmod(maxf(u, 0.0), 4.0) > 1.5
