@@ -16,11 +16,19 @@ var pending_template := {} # قالب اختير من صفحة القوالب
 func _ready() -> void:
 	theme = UI.theme
 	layout_direction = Control.LAYOUT_DIRECTION_RTL
+	# المقص يتحرك لحظة ثم تظهر الرئيسية
+	await get_tree().create_timer(1.4).timeout
 	booting = false
 	go_home()
 
+func _process(_delta: float) -> void:
+	if booting:
+		queue_redraw()
+
 func _draw() -> void:
 	UI.backdrop(self, size)
+	if booting:
+		UI.draw_scissors(self, size / 2.0, 210.0)
 
 func show_screen(node: Control) -> void:
 	if screen:

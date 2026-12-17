@@ -34,7 +34,6 @@ const SWATCHES := [Color("ffffff"), Color("f2b705"), Color("ff5c5c"), Color("5cf
 	Color("5cc8ff"), Color("b57cff"), Color("ff2bd6"), Color("111111")]
 
 var theme: Theme
-var logo: Texture2D = preload("res://icon.svg")
 var font: FontFile = preload("res://fonts/ui.ttf")
 var font_black: FontFile = preload("res://fonts/ui_black.ttf")
 var symbols: FontFile = preload("res://fonts/main.ttf")
@@ -362,15 +361,28 @@ class Loader extends Control:
 	func _center(txt: String, y: float, fs: int, col: Color) -> void:
 		draw_string(UI.font, Vector2(0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 
-## شاشة البداية: الشعار والاسم في الوسط على خلفية سادة
-func draw_splash(ci: CanvasItem, size: Vector2) -> void:
-	var c := size / 2.0
-	ci.draw_texture_rect(logo, Rect2(c - Vector2(80, 80), Vector2(160, 160)), false)
-	ci.draw_string(fonts["deco_cinzel"], Vector2(0, c.y + 140), "Miqass", HORIZONTAL_ALIGNMENT_CENTER, size.x, 48, TEXT)
+## مقص الأيقونة دون أي إطار، نصلاه ينفتحان وينغلقان حول المسمار
+func draw_scissors(ci: CanvasItem, c: Vector2, size: float) -> void:
+	var k := size / 24.0
+	var close := 0.34 * (0.5 - 0.5 * cos(Time.get_ticks_msec() / 1000.0 * TAU * 1.4))
+	var w := 2.1 * k
+	for half in [
+			[-close, Vector2(6, 6), [[Vector2(8.12, 8.12), Vector2(12, 12)], [Vector2(12, 12), Vector2(20, 20)]]],
+			[close, Vector2(6, 18), [[Vector2(8.12, 15.88), Vector2(20, 4)]]]]:
+		var at := func(p: Vector2) -> Vector2:
+			return c + (p - Vector2(12, 12)).rotated(half[0]) * k
+		ci.draw_arc(at.call(half[1]), 3.0 * k, 0.0, TAU, 48, GOLD, w, true)
+		for line in half[2]:
+			var a: Vector2 = at.call(line[0])
+			var b: Vector2 = at.call(line[1])
+			ci.draw_line(a, b, GOLD, w, true)
+			ci.draw_circle(a, w / 2.0, GOLD)
+			ci.draw_circle(b, w / 2.0, GOLD)
+	ci.draw_circle(c, 0.7 * k, BG)
 
-## أيقونة التطبيق وتحتها خط تقدم رفيع
+## المقص وتحته خط تقدم رفيع (للتجهيز والتصدير)
 func draw_logo(ci: CanvasItem, c: Vector2, progress: float) -> void:
-	ci.draw_texture_rect(logo, Rect2(c - Vector2(80, 80), Vector2(160, 160)), false)
+	draw_scissors(ci, c, 170.0)
 	var y := c.y + 124.0
 	ci.draw_rect(Rect2(c.x - 90, y, 180, 4), CARD2)
 	ci.draw_rect(Rect2(c.x - 90, y, 180.0 * clampf(progress, 0.0, 1.0), 4), TEXT)
