@@ -176,7 +176,7 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     }
 
     @UsedByGodot
-    fun encodeEnd(segmentsJson: String, music: String): Boolean {
+    fun encodeEnd(segmentsJson: String, music: String, musicVol: Double, origVol: Double): Boolean {
         try {
             val c = codec ?: return false
             val i = c.dequeueInputBuffer(1_000_000)
@@ -186,7 +186,7 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
             muxer!!.stop()
             release()
             try {
-                mux(JSONArray(segmentsJson), music)
+                mux(JSONArray(segmentsJson), music, musicVol.toFloat(), origVol.toFloat())
             } catch (e: Exception) {
                 // صوت غير متوافق: نحتفظ بالفيديو صامتاً
                 File(videoFile).copyTo(File(outFile), overwrite = true)
@@ -217,8 +217,29 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     }
 
     /** يدمج الفيديو مع صوت AAC (الموسيقى إن وجدت، وإلا صوت المقاطع) دون إعادة ترميز */
-    private fun mux(segments: JSONArray, music: String) {
+    private fun mux(segments: JSONArray, music: String, musicVol: Float, origVol: Float) {
         val total = frameIndex * 1_000_000L / fps
+        val mixFile = "$outFile.mix.m4a"
+        val needMix = (music.isNotEmpty() && (origVol > 0.01f || musicVol != 1f)) || (music.isEmpty() && origVol != 1f)
+        var music = music
+        var mixed = false
+        if (needMix) try {
+            val tracks = mutableListOf<MixTrack>()
+            if (music.isNotEmpty()) tracks.add(MixTrack(music, 0, Long.MAX_VALUE, 0, musicVol, true))
+            if (origVol > 0.01f || music.isEmpty()) {
+                var at = 0L
+                for (i in 0 until segments.length()) {
+                    val s = segments.getJSONObject(i)
+                    val from = (s.getDouble("in") * 1e6).toLong()
+                    val to = (s.getDouble("out") * 1e6).toLong()
+                    if (s.getDouble("speed") == 1.0 && !s.optBoolean("mute")) tracks.add(MixTrack(s.getString("path"), from, to, at, origVol, false))
+                    at += ((to - from) / s.getDouble("speed")).toLong()
+                }
+            }
+            MiqassMixer.mix(ctx, tracks, total, mixFile)
+            music = mixFile
+            mixed = true
+        } catch (e: Throwable) { File(mixFile).delete() }
         val parts = mutableListOf<Part>()
         if (music.isNotEmpty()) {
             // نكرر الموسيقى القصيرة حتى نهاية الفيديو
@@ -238,6 +259,7 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
                 at += ((to - from) / s.getDouble("speed")).toLong()
             }
         }
+        if (mixed) { parts.clear(); parts.add(Part(mixFile, 0, total, 0)) }
         var audio: MediaFormat? = null
         for (p in parts) {
             val found = extractor(p.path, "audio/mp4a") ?: continue
@@ -267,6 +289,7 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         } finally {
             video.first.release()
             m.release()
+            File(mixFile).delete()
         }
     }
 

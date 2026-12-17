@@ -32,6 +32,8 @@ var clips: Array = [] # {path, in, out, speed, frames, fx, trans}
 var time := 0.0
 var playing := false
 var music := ""
+var music_vol := 1.0
+var orig_vol := 1.0
 var busy := false
 var info := UI.label("00:00 / 00:00", 24, UI.TEXT)
 var panel := VBoxContainer.new()
@@ -311,6 +313,10 @@ func _make_tab(tab: String) -> Control:
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
 				["trash", "إزالة الموسيقى", _remove_music]]))
 			box.add_child(UI.label("من جهازك: AAC و M4A", 18, UI.MUTED))
+			box.add_child(UI.label("صوت الموسيقى", 19, UI.MUTED))
+			box.add_child(_vol_slider(music_vol, func(x): music_vol = x))
+			box.add_child(UI.label("صوت الفيديو الأصلي (يُسمع في الملف المصدَّر)", 19, UI.MUTED))
+			box.add_child(_vol_slider(orig_vol, func(x): orig_vol = x))
 			var online := MusicPanel.new()
 			online.editor = self
 			box.add_child(online)
@@ -393,8 +399,20 @@ func _ratio(s: Vector2i) -> void:
 	for it in stage.items:
 		it.base_pos = it.base_pos.clamp(Vector2.ZERO, Vector2(s))
 
+func _vol_slider(value: float, cb: Callable) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.5
+	s.step = 0.05
+	s.value = value
+	s.custom_minimum_size.y = 56
+	s.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	s.value_changed.connect(cb)
+	return s
+
 func _set_music(path: String) -> void:
 	music = path
+	orig_vol = 0.3
 	UI.toast("أضيفت الموسيقى، وتُسمع في الملف المصدَّر")
 
 # ---------- التراجع والإعادة ----------
@@ -1316,7 +1334,7 @@ func refresh_caption() -> void:
 func save_project(notify := false) -> void:
 	if clips.is_empty() or busy:
 		return
-	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music,
+	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music, "mvol": music_vol, "ovol": orig_vol,
 		"caption_style": stage.captions.style, "stage": Projects.stage_data(stage)}
 	var thumb := Image.load_from_file(clips[0]["frames"][0])
 	var ok := Projects.write(project_id, data, thumb)
@@ -1335,6 +1353,8 @@ func _load_project() -> void:
 			c[k] = int(c[k])
 	captions = data.get("captions", [])
 	music = data.get("music", "")
+	music_vol = float(data.get("mvol", 1.0))
+	orig_vol = float(data.get("ovol", 1.0))
 	stage.captions.style = int(data.get("caption_style", 0))
 	var st: Dictionary = data.get("stage", {})
 	var size_px: Array = st.get("canvas", [720, 1280])
@@ -1388,7 +1408,7 @@ func _export() -> void:
 	var cancelled := ld.cancelled
 	ld.set_progress(1.0, "دمج الصوت")
 	await get_tree().process_frame
-	var finished: bool = Media.plugin.encodeEnd(JSON.stringify(segments), music)
+	var finished: bool = Media.plugin.encodeEnd(JSON.stringify(segments), music, music_vol, orig_vol)
 	if ok and finished and not cancelled:
 		ok = Media.plugin.saveToGallery(out, true)
 		UI.toast("الفيديو في المعرض ✓" if ok else "فشل الحفظ في المعرض")
