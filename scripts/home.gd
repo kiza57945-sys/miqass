@@ -4,7 +4,7 @@ const Packs := preload("res://scripts/packs.gd")
 const Trends := preload("res://scripts/trends.gd")
 const Projects := preload("res://scripts/projects.gd")
 var projects_page: ScrollContainer
-var edit_page: VBoxContainer
+var edit_page: ScrollContainer
 var templates_page: ScrollContainer
 
 var main: Control
@@ -37,29 +37,8 @@ func _ready() -> void:
 	head.add_child(name_label)
 	v.add_child(head)
 
-	edit_page = VBoxContainer.new()
-	edit_page.add_theme_constant_override("separation", 30)
+	edit_page = _edit_page()
 	v.add_child(edit_page)
-
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 18)
-	cards.add_child(_card("مشروع جديد", "ابدأ من فيديو", "clapperboard", true, "video", ""))
-	cards.add_child(_card("تعديل صورة", "من المعرض", "image", false, "photo", ""))
-	edit_page.add_child(cards)
-
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	var tools := [
-		["scissors", "قص سريع", "video", "speed"], ["aperture", "تأثيرات", "video", "fx"],
-		["type", "نصوص متحركة", "video", "text"], ["sticker", "ملصقات", "video", "sticker"],
-		["sliders-horizontal", "ضبط الصورة", "photo", "adjust"], ["eraser", "مسح عناصر", "photo", "erase"],
-		["crop", "قص وتدوير", "photo", "crop"], ["palette", "فلاتر", "video", "filters"],
-	]
-	for it in tools:
-		grid.add_child(UI.tile(it[0], it[1], _pick.bind(it[2], it[3]), 170))
-	edit_page.add_child(grid)
 
 	templates_page = _templates()
 	v.add_child(templates_page)
@@ -84,6 +63,127 @@ func _ready() -> void:
 	nav.offset_left = 24
 	nav.offset_right = -24
 	add_child(nav)
+
+func _scroller(horizontal: bool) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if horizontal else ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if horizontal else ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	return sc
+
+func _edit_page() -> ScrollContainer:
+	var sc := _scroller(false)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 20)
+	sc.add_child(col)
+	col.add_child(_hero())
+
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 14)
+	cards.add_child(_card("تعديل صورة", "من المعرض", "image", false, "photo", ""))
+	var lib := _card("مكتبة الصور", "بحث وخلفيات", "library-big", false, "", "")
+	for c in lib.pressed.get_connections():
+		lib.pressed.disconnect(c.callable)
+	lib.pressed.connect(func(): main.open_library(func(path): main.open_editor("photo", path, "adjust")))
+	cards.add_child(lib)
+	col.add_child(cards)
+
+	col.add_child(_heading("أدوات سريعة"))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	var tools := [
+		["wand-sparkles", "مونتاج تلقائي", "video", "montage", "f2b705"], ["spline", "منحنى السرعة", "video", "speed", "ff6b6b"],
+		["aperture", "تأثيرات", "video", "fx", "b57cff"], ["type", "نصوص متحركة", "video", "text", "5cc8ff"],
+		["sticker", "ملصقات", "video", "sticker", "5cffb0"], ["palette", "فلاتر", "video", "filters", "ff8fd0"],
+		["captions", "نص آلي", "video", "captions", "ffa94d"], ["sliders-horizontal", "ضبط الصورة", "photo", "adjust", "7ee0d6"],
+		["eraser", "مسح عناصر", "photo", "erase", "ff6b6b"], ["scan-line", "إزالة الخلفية", "photo", "ai", "5cffb0"],
+		["crop", "قص وتدوير", "photo", "crop", "5cc8ff"], ["pipette", "كروما", "video", "fx", "a3e635"],
+	]
+	for it in tools:
+		var tint := Color(it[4])
+		var tile := UI.tile(it[0], it[1], _pick.bind(it[2], it[3]), 140)
+		tile.add_theme_font_size_override("font_size", 17)
+		tile.clip_text = true
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			tile.add_theme_color_override(k, tint)
+		tile.add_theme_stylebox_override("normal", UI.box(Color(tint, 0.1), 26, Color(tint, 0.35), 1))
+		grid.add_child(tile)
+	col.add_child(grid)
+
+	col.add_child(_heading("قوالب رائجة"))
+	var strip := _scroller(true)
+	strip.custom_minimum_size.y = 340
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	strip.add_child(row)
+	for t in Trends.LIST.slice(8) + Trends.LIST.slice(0, 8):
+		row.add_child(_trend_card(t, Vector2(190, 334)))
+	col.add_child(strip)
+	return sc
+
+func _heading(text: String) -> Label:
+	var l := UI.label(text, 28, UI.TEXT)
+	l.add_theme_font_override("font", UI.font_black)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return l
+
+## البطاقة الرئيسية: تدرج ذهبي وزر مشروع جديد
+func _hero() -> Button:
+	var b := Button.new()
+	b.custom_minimum_size.y = 260
+	b.clip_contents = true
+	var grad := Gradient.new()
+	grad.set_color(0, Color("ffd23f"))
+	grad.set_color(1, Color("e0621b"))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill_to = Vector2(1, 1)
+	var style := StyleBoxTexture.new()
+	style.texture = tex
+	for state in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, style)
+	b.pressed.connect(_pick.bind("video", ""))
+	var mark := TextureRect.new()
+	mark.texture = UI.icon("scissors")
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.position = Vector2(-30, 20)
+	mark.size = Vector2(260, 260)
+	mark.rotation = -0.25
+	mark.modulate = Color(0, 0, 0, 0.16)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(mark)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 30
+	v.offset_right = -30
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for line in [["مشروع جديد", 52, UI.font_black], ["قص، مونتاج على الإيقاع، وقوالب جاهزة", 23, UI.font]]:
+		var l := UI.label(line[0], line[1], UI.INK)
+		l.add_theme_font_override("font", line[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	b.add_child(v)
+	return b
+
+func _trend_card(t: Dictionary, size_min: Vector2) -> Button:
+	var card := UI.button(t["n"], _use_trend.bind(t), UI.CARD)
+	card.icon = load("res://templates/%s.jpg" % t["id"])
+	card.expand_icon = true
+	card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	card.custom_minimum_size = size_min
+	card.add_theme_font_size_override("font_size", 21)
+	card.clip_text = true
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		card.add_theme_color_override(k, Color.WHITE)
+	return card
 
 func _page(page: int) -> void:
 	edit_page.visible = page == 0
@@ -151,15 +251,8 @@ func _templates() -> ScrollContainer:
 	cards.add_theme_constant_override("h_separation", 12)
 	cards.add_theme_constant_override("v_separation", 12)
 	for t in Trends.LIST:
-		var card := UI.button(t["n"], _use_trend.bind(t), UI.CARD)
-		card.icon = load("res://templates/%s.jpg" % t["id"])
-		card.expand_icon = true
-		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		card.custom_minimum_size.y = 500
+		var card := _trend_card(t, Vector2(0, 500))
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
-			card.add_theme_color_override(k, Color.WHITE)
 		cards.add_child(card)
 	col.add_child(cards)
 	for section in [["صناع المحتوى", Packs.CREATOR], ["التاريخ والوثائقيات", Packs.HISTORY]]:

@@ -2,7 +2,7 @@ extends RefCounted
 ## حفظ المشاريع على الجهاز: ملف JSON وصورة مصغرة لكل مشروع
 
 const DIR := "user://projects"
-const PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette", "blur", "bars", "grain", "fx"]
+const PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette", "blur", "bars", "grain", "fx", "chroma", "chroma_blue"]
 const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length", "opacity"]
 
 static func new_id() -> String:

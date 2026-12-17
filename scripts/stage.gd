@@ -17,6 +17,14 @@ const PRESETS := {
 	"ناعم": [0.08, 0.88, 0.95, 0.15, 0.0],
 	"ليلي": [-0.12, 1.2, 0.8, -0.6, 0.55],
 	"باهت": [0.07, 0.8, 0.65, 0.0, 0.0],
+	"ذهبي": [0.04, 1.1, 1.15, 1.0, 0.25],
+	"تيل وبرتقالي": [0.0, 1.25, 1.35, -0.25, 0.3],
+	"صحراء": [0.05, 1.05, 0.85, 0.9, 0.15],
+	"غابة": [-0.04, 1.15, 1.25, -0.35, 0.35],
+	"نيون": [0.02, 1.35, 1.8, -0.2, 0.2],
+	"فجر": [0.09, 0.95, 1.05, 0.45, 0.0],
+	"دراما": [-0.08, 1.5, 0.75, 0.1, 0.75],
+	"حليبي": [0.14, 0.82, 0.8, 0.2, 0.0],
 }
 const PRESET_PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette"]
 const FX_NAMES := ["بدون", "Glitch", "VHS", "RGB", "بكسل", "وميض", "مرآة", "اهتزاز", "نبض", "فيلم قديم", "زووم ضبابي", "تسريب ضوء", "ثلج", "تموج", "أربع نسخ"]
@@ -34,7 +42,6 @@ var view := TextureRect.new()
 var items: Array = []
 var current: Node2D
 var time := 0.0
-var zoom := 1.0
 var brush := false
 var brush_cb := Callable()
 var _drag := false
@@ -152,7 +159,6 @@ func remove_current() -> void:
 func set_time(t: float) -> void:
 	time = t
 	mat.set_shader_parameter("t", t)
-	media.scale = Vector2.ONE * zoom
 	decor.time = t
 	decor.queue_redraw()
 	for it in items:
@@ -347,6 +353,8 @@ func look_tools() -> VBoxContainer:
 	box.add_child(UI.slider("ضبابية", 0.0, 3.0, _param("blur"), func(v): set_param("blur", v)))
 	box.add_child(UI.slider("شريط سينمائي", 0.0, 0.2, _param("bars"), func(v): set_param("bars", v)))
 	box.add_child(UI.slider("حبيبات", 0.0, 0.4, _param("grain"), func(v): set_param("grain", v)))
+	box.add_child(UI.slider("إزالة الخلفية الخضراء (كروما)", 0.0, 1.0, _param("chroma"), func(v): set_param("chroma", v)))
+	box.add_child(UI.strip([["شاشة خضراء", func(): set_param("chroma_blue", 0.0), "pipette"], ["شاشة زرقاء", func(): set_param("chroma_blue", 1.0), "pipette"]]))
 	return box
 
 func _set_color(c: Color) -> void:

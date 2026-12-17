@@ -6,8 +6,11 @@ uniform float saturation = 1.0;
 uniform float warmth = 0.0;
 uniform float vignette = 0.0;
 uniform float blur = 0.0;
+uniform float soft = 0.0;   // ضبابية مؤقتة للانتقال
 uniform float bars = 0.0;   // شريط سينمائي (نسبة من الارتفاع)
 uniform float grain = 0.0;
+uniform float chroma = 0.0;      // قوة الكروما
+uniform float chroma_blue = 0.0; // 0 أخضر، 1 أزرق
 // 1 glitch, 2 VHS, 3 RGB, 4 بكسل, 5 وميض, 6 مرآة, 7 اهتزاز, 8 نبض, 9 فيلم قديم, 10 زووم ضبابي, 11 تسريب ضوء, 12 ثلج, 13 تموج, 14 أربع نسخ, 15 بريق
 uniform int fx = 0;
 uniform float t = 0.0;
@@ -36,17 +39,23 @@ void fragment() {
 		for (int i = 0; i < 8; i++) sum += texture(TEXTURE, mix(uv, vec2(0.5), float(i) * power / 2.0)).rgb;
 		c.rgb = sum / 8.0;
 	}
-	if (blur > 0.0) {
+	if (blur + soft > 0.0) {
 		vec3 sum = vec3(0.0);
 		for (int x = -3; x <= 3; x++)
 			for (int y = -3; y <= 3; y++)
-				sum += texture(TEXTURE, uv + vec2(float(x), float(y)) * blur * 0.004).rgb;
+				sum += texture(TEXTURE, uv + vec2(float(x), float(y)) * (blur + soft) * 0.004).rgb;
 		c.rgb = sum / 49.0;
 	}
 	if (fx == 1 || fx == 2 || fx == 3) {
 		float d = fx == 3 ? 0.012 + 0.008 * sin(t * 9.0) : 0.006;
 		c.r = texture(TEXTURE, uv + vec2(d, 0.0)).r;
 		c.b = texture(TEXTURE, uv - vec2(d, 0.0)).b;
+	}
+	if (chroma > 0.0) {
+		float other = chroma_blue > 0.5 ? max(c.r, c.g) : max(c.r, c.b);
+		float excess = (chroma_blue > 0.5 ? c.b : c.g) - other;
+		float limit = mix(0.45, 0.04, chroma);
+		c.a *= 1.0 - smoothstep(limit, limit + 0.08, excess);
 	}
 	c.rgb += brightness;
 	c.rgb = (c.rgb - 0.5) * contrast + 0.5;

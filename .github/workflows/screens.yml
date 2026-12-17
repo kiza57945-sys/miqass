@@ -24,6 +24,9 @@ jobs:
           godot --headless --import || true
           godot --headless --import || true
           export SHOTS_DIR=$PWD/shots
+          xvfb-run -a -s "-screen 0 1280x1400x24" godot --rendering-driver opengl3 --rendering-method gl_compatibility --path . res://tools/previews.tscn 2>&1 | tail -20
+          godot --headless --import || true
+          cp -r templates shots/templates
           xvfb-run -a -s "-screen 0 1280x1400x24" godot --rendering-driver opengl3 --rendering-method gl_compatibility --resolution 720x1280 --path . res://tools/shot.tscn 2>&1 | tail -80
           ls -la shots
       - name: Publish shots to branch
