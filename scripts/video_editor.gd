@@ -326,7 +326,7 @@ func _redo_step() -> void:
 func _import(path: String) -> void:
 	busy = true
 	_set_playing(false)
-	if Media.plugin.has_method("importCopy"):
+	if Media.can("importCopy"):
 		var wait := UI.loading("ننسخ الفيديو", false)
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -481,7 +481,7 @@ var _audio_key := ""
 
 ## يشغّل صوت المقطع الحالي، أو الموسيقى إن وجدت (مثل ملف التصدير)
 func _sync_audio() -> void:
-	if not Media.plugin.has_method("audioPlay"):
+	if not Media.can("audioPlay"):
 		return
 	var at := _locate(time)
 	var c: Dictionary = clips[at[0]]
@@ -498,7 +498,7 @@ func _sync_audio() -> void:
 
 func _stop_audio() -> void:
 	_audio_key = ""
-	if Media.plugin and Media.plugin.has_method("audioStop"):
+	if Media.can("audioStop"):
 		Media.plugin.audioStop()
 
 func _exit_tree() -> void:

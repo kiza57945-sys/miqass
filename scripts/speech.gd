@@ -23,7 +23,7 @@ func has(lang: String) -> bool:
 	return DirAccess.dir_exists_absolute(dir(lang))
 
 func supported() -> bool:
-	return Media.plugin != null and Media.plugin.has_method("speechTranscribe")
+	return Media.can("speechTranscribe")
 
 ## ينتظر انتهاء عملية الإضافة. يعيد [نجحت، النتيجة]
 func wait(on_progress := Callable()) -> Array:
