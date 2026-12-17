@@ -78,6 +78,35 @@ func _finish(message: String) -> void:
 	UI.toast(message)
 	changed.emit()
 
+## يحمّل كل ما يلزم ليعمل التطبيق بعدها دون إنترنت
+func offline_pack(lang: String, target: String) -> void:
+	if not supported():
+		UI.toast("هذه الميزة تعمل على أندرويد")
+		return
+	if busy != "" or AI.is_downloading():
+		UI.toast("هناك تحميل جارٍ")
+		return
+	DisplayServer.screen_set_keep_on(true)
+	if not AI.has("bg"):
+		UI.toast("١. نموذج حذف الخلفية")
+		AI.download("bg")
+		await AI.finished
+	if not has(lang):
+		UI.toast("٢. نموذج الكلام")
+		download(lang)
+		while busy != "":
+			await changed
+	var ok := has(lang) and AI.has("bg")
+	if target != lang:
+		UI.toast("٣. نموذج الترجمة")
+		if Media.plugin.speechTranslate(lang, target, "[]"):
+			var r: Array = await wait()
+			ok = ok and r[0]
+		else:
+			ok = false
+	DisplayServer.screen_set_keep_on(false)
+	UI.toast("جاهز للعمل دون إنترنت ✓" if ok else "لم يكتمل التحميل، أعد المحاولة")
+
 ## يجمع الكلمات في أسطر قصيرة
 static func group(path: String, words: Array) -> Array:
 	var lines := []
