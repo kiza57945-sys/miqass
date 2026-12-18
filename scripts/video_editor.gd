@@ -12,7 +12,7 @@ var project_id := ""
 var captions: Array = [] # {path, start, end, text, starts, tr} بزمن المصدر
 var cap_panel: Control
 const PREVIEW_FPS := 5.0
-const FPS := 30
+var fps := 30 # إطارات التصدير
 const TRANSITIONS := [["بدون", "x"], ["تلاشي", "contrast"], ["زووم", "zoom-in"], ["بياض", "zap"],
 	["انزلاق يمين", "arrow-right"], ["انزلاق يسار", "arrow-left"], ["صعود", "arrow-up-from-line"],
 	["دوران", "rotate-cw"], ["ضبابي", "droplet"], ["تشويش", "activity"]]
@@ -387,6 +387,8 @@ func _make_tab(tab: String) -> Control:
 			for r in [["9:16", Vector2i(720, 1280), "rectangle-vertical"], ["1:1", Vector2i(720, 720), "square"], ["16:9", Vector2i(1280, 720), "rectangle-horizontal"]]:
 				list.append([r[0], _ratio.bind(r[1]), r[2]])
 			box.add_child(UI.strip(list))
+			box.add_child(UI.label("جودة التصدير: الأقل إطارات أسرع", 20, UI.MUTED))
+			box.add_child(UI.strip([["سريع 15", func(): _set_fps(15), "timer"], ["متوازن 24", func(): _set_fps(24), "timer"], ["عالٍ 30", func(): _set_fps(30), "timer"]]))
 			box.add_child(UI.label("لون الخلفية", 20, UI.MUTED))
 			box.add_child(UI.swatches(func(c): stage.back.color = c))
 			box.add_child(UI.label("الإطار", 20, UI.MUTED))
@@ -409,6 +411,10 @@ func _make_tab(tab: String) -> Control:
 func _apply_filter(vals: Array) -> void:
 	for i in 5:
 		stage.set_param(Stage.PRESET_PARAMS[i], vals[i])
+
+func _set_fps(v: int) -> void:
+	fps = v
+	UI.toast("التصدير بـ%d إطاراً في الثانية" % v)
 
 func _ratio(s: Vector2i) -> void:
 	stage.set_canvas(s)
@@ -1520,17 +1526,17 @@ func _export() -> void:
 	_set_playing(false)
 	var out := ProjectSettings.globalize_path("user://export_%d.mp4" % int(Time.get_unix_time_from_system()))
 	var size_px: Vector2i = stage.vp.size
-	if not Media.plugin.encodeBegin(out, size_px.x, size_px.y, FPS):
+	if not Media.plugin.encodeBegin(out, size_px.x, size_px.y, fps):
 		busy = false
 		UI.toast("تعذر بدء التصدير")
 		return
 	var ld := UI.loading("جارٍ التصدير")
 	stage.media.material.set_shader_parameter("next_mix", 0.0)
-	var total := maxi(1, int(_total() * FPS))
+	var total := maxi(1, int(_total() * fps))
 	var src_file := ProjectSettings.globalize_path("user://export_frame.jpg")
 	var ok := true
 	for n in total:
-		var t := float(n) / FPS
+		var t := float(n) / fps
 		var at := _locate(t)
 		var c: Dictionary = clips[at[0]]
 		_apply_clip(at[0], at[1])
