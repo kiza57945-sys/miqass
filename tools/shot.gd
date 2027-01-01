@@ -335,4 +335,21 @@ func _ready() -> void:
 		await _wait(2.0)
 		print("OFFLINE ", q, " results=", main.library.results, " status=", main.library.status.text)
 	await _save("41_offline")
+	# ثيمات وإطارات جديدة
+	main.open_editor("video", "fake.mp4", "ratio")
+	ed = main.screen
+	await _wait(3.0)
+	for f in range(5, ed.stage.decor.FRAMES.size()):
+		ed._decor("frame", f)
+		ed._seek(1.0)
+		await _wait(0.25)
+		await _save("frame%d" % f)
+	main.go_home()
+	await _wait(0.8)
+	for i in [1, 2, 4]:
+		UI.apply_theme(i)
+		main.go_home()
+		await _wait(0.9)
+		await _save("theme%d" % i)
+	UI.apply_theme(0)
 	get_tree().quit()
