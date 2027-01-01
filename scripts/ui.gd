@@ -1,16 +1,16 @@
 extends Node
 ## التصميم الموحد: أسود وأصفر، وأيقونات Lucide، ونافذة التحميل
 
-const BG := Color("0b0b0b")
-const BG2 := Color("141414")
-const PANEL := Color("111111")
-const CARD := Color("1c1c1c")
-const CARD2 := Color("282828")
-const ACCENT := Color("f2b705")
-const ACCENT2 := Color("a87f00")
-const GOLD := Color("f2b705")
-const GOLD_LIGHT := Color("ffffff")
-const INK := Color("0d0d0f")
+var BG := Color("0b0b0b")
+var BG2 := Color("141414")
+var PANEL := Color("111111")
+var CARD := Color("1c1c1c")
+var CARD2 := Color("282828")
+var ACCENT := Color("f2b705")
+var ACCENT2 := Color("a87f00")
+var GOLD := Color("f2b705")
+var GOLD_LIGHT := Color("ffffff")
+var INK := Color("0d0d0f")
 const TEXT := Color("f2f2f2")
 const MUTED := Color("8c8c8c")
 
@@ -33,6 +33,17 @@ const DECO_FONTS := ["deco_cinzel", "deco_pacifico", "deco_bebas", "deco_lobster
 const SWATCHES := [Color("ffffff"), Color("f2b705"), Color("ff5c5c"), Color("5cffb0"),
 	Color("5cc8ff"), Color("b57cff"), Color("ff2bd6"), Color("111111")]
 
+## [الاسم، اللون المميز، الخلفية، اللوحة، البطاقة، البطاقة الفاتحة، لون الكتابة فوق المميز]
+const THEMES := [
+	["ذهبي", "f2b705", "0b0b0b", "111111", "1c1c1c", "282828", "0d0d0f"],
+	["سماوي نيون", "19e6ff", "060b12", "0b1420", "111d2c", "1a2a3e", "03121a"],
+	["وردي نيون", "ff2bd6", "0d0712", "140a1b", "1d1028", "2a1a3a", "1a0314"],
+	["بنفسجي ملكي", "b57cff", "0a0813", "100c1c", "181228", "241b3b", "120a22"],
+	["زمردي", "2ee59d", "06110c", "0b1a13", "11261c", "1b392b", "03170e"],
+	["ناري", "ff6a2b", "120906", "1b0f0a", "26160e", "382216", "1c0a02"],
+	["أحمر", "ff3b4d", "110708", "1a0c0e", "261215", "381d21", "200206"],
+]
+var theme_index := 0
 var theme: Theme
 var font: FontFile = preload("res://fonts/ui.ttf")
 var font_black: FontFile = preload("res://fonts/ui_black.ttf")
@@ -40,6 +51,10 @@ var symbols: FontFile = preload("res://fonts/main.ttf")
 var fonts := {}
 
 func _ready() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		theme_index = clampi(int(cfg.get_value("ui", "theme", 0)), 0, THEMES.size() - 1)
+	_colors()
 	get_tree().node_added.connect(_touch_friendly)
 	font.fallbacks = [symbols]
 	font_black.fallbacks = [symbols]
@@ -48,6 +63,30 @@ func _ready() -> void:
 		f.fallbacks = [font]
 		fonts[n] = f
 	theme = Theme.new()
+	_build_theme()
+
+func _colors() -> void:
+	var t: Array = THEMES[theme_index]
+	GOLD = Color(t[1])
+	ACCENT = GOLD
+	ACCENT2 = GOLD.darkened(0.35)
+	BG = Color(t[2])
+	BG2 = BG.lightened(0.05)
+	PANEL = Color(t[3])
+	CARD = Color(t[4])
+	CARD2 = Color(t[5])
+	INK = Color(t[6])
+
+## يغير الثيم ويحفظه. الشاشات الحية تُعاد بناؤها بعد الاستدعاء
+func apply_theme(i: int) -> void:
+	theme_index = clampi(i, 0, THEMES.size() - 1)
+	_colors()
+	_build_theme()
+	var cfg := ConfigFile.new()
+	cfg.set_value("ui", "theme", theme_index)
+	cfg.save("user://settings.cfg")
+
+func _build_theme() -> void:
 	theme.default_font = font
 	theme.default_font_size = 24
 	theme.set_stylebox("normal", "Button", box(CARD, 22, Color(GOLD, 0.22), 1))

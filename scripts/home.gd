@@ -35,7 +35,14 @@ func _ready() -> void:
 	name_label.add_theme_font_size_override("font_size", 48)
 	name_label.add_theme_color_override("font_color", UI.GOLD)
 	head.add_child(name_label)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
+	head.add_child(UI.icon_button("palette", func(): theme_row.visible = not theme_row.visible))
 	v.add_child(head)
+	theme_row = _theme_row()
+	theme_row.hide()
+	v.add_child(theme_row)
 
 	edit_page = _edit_page()
 	v.add_child(edit_page)
@@ -63,6 +70,33 @@ func _ready() -> void:
 	nav.offset_left = 24
 	nav.offset_right = -24
 	add_child(nav)
+
+var theme_row: Control
+
+## ألوان التطبيق: الذهبي هو الأساس، والبقية اختيارية
+func _theme_row() -> ScrollContainer:
+	var sc := _scroller(true)
+	sc.custom_minimum_size.y = 84
+	var row := HBoxContainer.new()
+	row.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	row.add_theme_constant_override("separation", 12)
+	sc.add_child(row)
+	for i in UI.THEMES.size():
+		var t: Array = UI.THEMES[i]
+		var b := Button.new()
+		b.text = t[0]
+		b.custom_minimum_size = Vector2(170, 72)
+		b.add_theme_font_size_override("font_size", 21)
+		var on := i == UI.theme_index
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, UI.box(Color(t[4]), 22, Color(t[1]), 4 if on else 2))
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, Color(t[1]))
+		b.pressed.connect(func():
+			UI.apply_theme(i)
+			main.go_home())
+		row.add_child(b)
+	return sc
 
 func _scroller(horizontal: bool) -> ScrollContainer:
 	var sc := ScrollContainer.new()
@@ -286,7 +320,7 @@ func _card(title: String, sub: String, icon_name: String, gold: bool, kind: Stri
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := UI.GOLD if gold else Color(UI.GOLD, 0.45)
 	for state in ["normal", "hover", "pressed", "focus"]:
-		var st := UI.box(Color("1c1608") if gold else UI.CARD, 30, col, 2)
+		var st := UI.box(UI.CARD.lerp(UI.GOLD, 0.1) if gold else UI.CARD, 30, col, 2)
 		b.add_theme_stylebox_override(state, st)
 	b.pressed.connect(_pick.bind(kind, tab))
 	var v := VBoxContainer.new()
