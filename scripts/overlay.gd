@@ -41,6 +41,10 @@ const CTA := {
 	"comment": ["علّق برأيك", "بانتظارك", "message-circle", "222222"],
 }
 var opacity := 1.0
+var vol := 1.0
+var vid_in := 0.0
+var vid_tex: ImageTexture
+var _vid_key := ""
 var kf: Array = [] # مفاتيح الحركة: [الزمن، س، ص، الحجم، الدوران]
 var _kf_t := -1.0
 
@@ -117,6 +121,17 @@ func refresh() -> void:
 	_cta_icon = null
 	if icon_name.begins_with("cta:"):
 		_build_cta()
+	elif icon_name.begins_with("vid:"):
+		var photo := TextureRect.new()
+		if vid_tex == null:
+			_pull(vid_in, true)
+		photo.texture = vid_tex if vid_tex else UI.icon("film")
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var real := photo.texture.get_size()
+		photo.size = real * (360.0 / maxf(real.x, real.y))
+		body.size = photo.size
+		body.add_child(photo)
+		set_process(true)
 	elif icon_name.begins_with("img:"):
 		var photo := TextureRect.new()
 		photo.texture = UI.icon(icon_name)
@@ -235,8 +250,46 @@ func _draw() -> void:
 	if selected:
 		draw_rect(Rect2(body.position - Vector2(12, 12), body.size + Vector2(24, 24)), UI.GOLD, false, 4.0)
 
+func _ready_vid() -> bool:
+	return icon_name.begins_with("vid:") and Media.can("previewFrame")
+
+## يقرأ إطار الفيديو الفوقي: متزامن أثناء التصدير، وفي الخلفية أثناء المعاينة
+func _pull(src: float, sync := false) -> void:
+	if not _ready_vid():
+		return
+	if _vid_key == "":
+		_vid_key = "ov%d" % get_instance_id()
+	var ms := int(maxf(src, 0.0) * 1000.0)
+	var path := icon_name.substr(4)
+	var raw: PackedByteArray
+	if sync or Media.exact:
+		raw = Media.plugin.frameRaw(_vid_key + "x", path, ms, 360)
+	else:
+		raw = Media.plugin.previewFrame(_vid_key, path, ms, 360)
+	if raw.size() <= 8:
+		return
+	var w := raw.decode_s32(0)
+	var h := raw.decode_s32(4)
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, raw.slice(8))
+	if vid_tex and vid_tex.get_size() == Vector2(w, h):
+		vid_tex.update(img)
+	else:
+		vid_tex = ImageTexture.create_from_image(img)
+		if body and body.get_child_count() > 0 and body.get_child(0) is TextureRect:
+			body.get_child(0).texture = vid_tex
+
+var _want := 0.0
+
+func _process(_d: float) -> void:
+	if visible and _ready_vid() and not Media.exact:
+		_pull(_want)
+
 func apply_time(t: float) -> void:
 	var u := t - start
+	if icon_name.begins_with("vid:"):
+		_want = vid_in + clampf(u, 0.0, length)
+		if Media.exact and visible:
+			_pull(_want)
 	if icon_name.begins_with("an:") and body and body.get_child_count() > 0:
 		var a: Array = Animated.LIST[icon_name.substr(3)]
 		var i := int(maxf(u, 0.0) * a[1]) % int(a[0])

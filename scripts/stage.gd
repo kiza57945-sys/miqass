@@ -45,6 +45,7 @@ var time := 0.0
 var brush := false
 var brush_cb := Callable()
 var _drag := false
+var add_video_cb := Callable()
 
 func _init() -> void:
 	# اللوحة دائماً من اليسار لليمين، وإلا عكست الواجهة العربية موضع الصورة وأزاحتها
@@ -156,6 +157,16 @@ func add_image(path: String) -> void:
 	it.refresh()
 	it.apply_time(time)
 
+## يضيف فيديو فوق الفيديو أو الصورة، يبدأ عند المؤشر ويدور بصوته
+func add_video(path: String, duration: float) -> void:
+	var it := add_icon("vid:" + path)
+	it.color = Color.WHITE
+	it.anim = 0
+	it.length = duration
+	it.base_scale = minf(vp.size.x, vp.size.y) * 0.5 / 360.0
+	it.refresh()
+	it.apply_time(time)
+
 func _keep_layer(img: Image) -> String:
 	var k := 1024.0 / maxi(img.get_width(), img.get_height())
 	if k < 1.0:
@@ -198,6 +209,9 @@ func image_tools(video := false) -> VBoxContainer:
 	box.add_child(UI.strip([
 		["صورة من المعرض", func(): Media.pick("image", add_image), "image"],
 		["صورة من المكتبة", func(): get_tree().current_scene.open_library(add_image), "library-big"]]))
+	if video and add_video_cb.is_valid():
+		box.add_child(UI.strip([["فيديو فوق الفيديو", func(): Media.pick("video", add_video_cb), "film"]]))
+		box.add_child(UI.slider("صوت الفيديو المضاف", 0.0, 2.0, 1.0, func(v): _change("vol", v)))
 	box.add_child(UI.strip([["أصلية", _shape.bind(""), "square"], ["دائرية", _shape.bind("circle"), "target"],
 		["حواف ناعمة", _shape.bind("round"), "square"], ["إطار أبيض", _shape.bind("frame"), "square"],
 		["إزالة الخلفية", _cutout, "scan-line"]]))
@@ -371,7 +385,7 @@ func _clone() -> void:
 		return
 	var src := current
 	var it: Node2D = Overlay.new()
-	for k in ["text", "icon_name", "style", "anim", "custom", "color", "base_scale", "base_rot", "start", "length", "opacity"]:
+	for k in ["text", "icon_name", "style", "anim", "custom", "color", "base_scale", "base_rot", "start", "length", "opacity", "vol", "vid_in"]:
 		it.set(k, src.get(k))
 	it.kf = src.kf.duplicate(true)
 	_spawn(it)

@@ -32,6 +32,11 @@ var clips: Array = [] # {path, in, out, speed, frames, fx, trans}
 var time := 0.0
 var playing := false
 var music := ""
+var music_vol := 1.0
+var _mix_file := ""
+var _mix_sig := ""
+var _live := {} # الإطار الحي المطلوب: {path, ms}
+var _audio_check := 0.0
 var busy := false
 var info := UI.label("00:00 / 00:00", 24, UI.TEXT)
 var panel := VBoxContainer.new()
@@ -47,6 +52,7 @@ const MOTIONS := ["بدون", "تقريب", "ابتعاد", "تحرك يمين",
 var _cat_ids := ["edit", "smart", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
+	stage.add_video_cb = _add_video_layer
 	if Media.plugin == null:
 		UI.toast("الفيديو يحتاج إضافة أندرويد: راجع README")
 		main.go_home.call_deferred()
@@ -283,6 +289,7 @@ func _make_tab(tab: String) -> Control:
 			box.add_child(UI.toolgrid([
 				["image", "إضافة صورة", func(): Media.pick("image", _import_image)],
 				["layers", "صورة فوق", func(): Media.pick("image", stage.add_image)],
+				["film", "فيديو فوق", func(): Media.pick("video", _add_video_layer)],
 				["rotate-cw", "بوميرانغ", _boomerang],
 				["check", "التأثير للكل", _look_all],
 				["arrow-right", "قص ما قبل", _trim.bind(true)],
@@ -310,7 +317,9 @@ func _make_tab(tab: String) -> Control:
 			box.add_child(UI.toolrow([
 				["audio-lines", "إضافة موسيقى", func(): Media.pick("audio", _set_music)],
 				["trash", "إزالة الموسيقى", _remove_music]]))
-			box.add_child(UI.label("من جهازك: AAC و M4A", 18, UI.MUTED))
+			box.add_child(UI.label("من جهازك: أي صيغة صوت", 18, UI.MUTED))
+			box.add_child(UI.slider("صوت المقطع", 0.0, 2.0, 1.0, _clip_vol))
+			box.add_child(UI.slider("صوت الموسيقى", 0.0, 2.0, music_vol, func(v): music_vol = v))
 			var online := MusicPanel.new()
 			online.editor = self
 			box.add_child(online)
@@ -358,7 +367,7 @@ func _make_tab(tab: String) -> Control:
 			for i in CURVES.size():
 				curves.append([CURVES[i][0], _set_curve.bind(i), "spline"])
 			box.add_child(UI.strip(curves))
-			box.add_child(UI.label("تغيير السرعة يكتم صوت المقطع", 20, UI.MUTED))
+			box.add_child(UI.label("الصوت يتبع السرعة دون تغيّر طبقته", 20, UI.MUTED))
 		_:
 			var list := []
 			for r in [["9:16", Vector2i(720, 1280), "rectangle-vertical"], ["1:1", Vector2i(720, 720), "square"], ["16:9", Vector2i(1280, 720), "rectangle-horizontal"]]:
@@ -395,7 +404,29 @@ func _ratio(s: Vector2i) -> void:
 
 func _set_music(path: String) -> void:
 	music = path
-	UI.toast("أضيفت الموسيقى، وتُسمع في الملف المصدَّر")
+	UI.toast("أضيفت الموسيقى، وتُسمع في المعاينة والتصدير")
+
+func _clip_vol(v: float) -> void:
+	var i: int = _locate(time)[0]
+	if i >= 0:
+		clips[i]["vol"] = v
+
+## فيديو فوق الفيديو: ننسخه إلى التطبيق ثم نضعه طبقة تبدأ عند المؤشر
+func _add_video_layer(path: String) -> void:
+	if clips.is_empty():
+		UI.toast("أضف فيديو أولاً")
+		return
+	if Media.can("importCopy"):
+		DirAccess.make_dir_recursive_absolute("user://media")
+		var local := ProjectSettings.globalize_path("user://media/%d.mp4" % Time.get_ticks_usec())
+		if Media.plugin.importCopy(path, local):
+			path = local
+	var meta = JSON.parse_string(Media.plugin.probe(path))
+	if not (meta is Dictionary) or float(meta.get("duration", 0)) <= 0:
+		UI.toast("تعذر قراءة الفيديو")
+		return
+	stage.add_video(path, minf(float(meta.duration) / 1000.0, 180.0))
+	UI.toast("أُضيف الفيديو فوق المشهد. اسحبه وغيّر حجمه")
 
 # ---------- التراجع والإعادة ----------
 
@@ -601,9 +632,9 @@ func _warp(u: float, profile: Array) -> float:
 		done += profile[i] * clampf(u * profile.size() - i, 0.0, 1.0)
 	return done / total
 
-## الصوت يُحذف من الصور والمقاطع المجمدة والمعكوسة
+## الصوت يُحذف من الصور والمقاطع المجمدة والمكتومة فقط
 func _silent(c: Dictionary) -> bool:
-	return c.get("mute", false) or c.get("freeze", false) or c.get("reverse", false) or int(c.get("curve", 0)) > 0
+	return c.get("mute", false) or c.get("freeze", false)
 
 ## يقسم المقطع بعد local ثانية من بدايته إلى [الأول، الثاني] بترتيب العرض
 func _cut(c: Dictionary, local: float) -> Array:
@@ -689,16 +720,52 @@ func _seek(t: float, from_user := false) -> void:
 	if at[0] < 0:
 		stage.media.texture = null
 		stage.fill.texture = null
+		_live = {}
 		return
 	var c: Dictionary = clips[at[0]]
 	_apply_clip(at[0], at[1])
 	var src := _source_time(c, at[1])
 	var frames: Array = c["frames"]
 	_show_texture(frames[clampi(int(src * PREVIEW_FPS), 0, frames.size() - 1)])
+	if not c.get("image", false) and Media.can("previewFrame"):
+		_live = {"path": c["path"], "ms": int(src * 1000.0)}
+	else:
+		_live = {}
 	stage.set_time(t)
 
+## إطار حي من المشفّر بدل الصور المستخرجة: معاينة سلسة
+func _show_raw(raw: PackedByteArray) -> void:
+	var w := raw.decode_s32(0)
+	var h := raw.decode_s32(4)
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, raw.slice(8))
+	var tex := stage.media.texture
+	if tex is ImageTexture and _shown == "live" and tex.get_size() == Vector2(w, h):
+		tex.update(img)
+	else:
+		stage.media.texture = ImageTexture.create_from_image(img)
+		for t in _thumbs:
+			t.texture = stage.media.texture
+	_shown = "live"
+	if Engine.get_process_frames() % 6 == 0:
+		stage.set_fill(img)
+
+func _live_poll() -> void:
+	if _live.is_empty() or busy:
+		return
+	var raw: PackedByteArray = Media.plugin.previewFrame("main", _live["path"], _live["ms"], 640)
+	if raw.size() > 8:
+		_show_raw(raw)
+
 func _toggle_play() -> void:
-	_set_playing(not playing)
+	if playing:
+		_set_playing(false)
+		return
+	if busy or clips.is_empty():
+		return
+	busy = true
+	await _prepare_mix()
+	busy = false
+	_set_playing(true)
 
 func _set_playing(on: bool) -> void:
 	playing = on
@@ -707,31 +774,83 @@ func _set_playing(on: bool) -> void:
 		play_btn.icon = UI.icon("pause" if on else "play")
 
 func _process(delta: float) -> void:
+	_live_poll()
 	if playing and not busy and not clips.is_empty():
 		var next := fmod(time + delta, _total())
 		if next < time: # عاد إلى البداية
 			_audio_key = ""
 		_seek(next)
 		_sync_audio()
+		_audio_check += delta
+		if _audio_check > 1.0:
+			_audio_check = 0.0
+			_drift_fix()
 
 var _audio_key := ""
 
-## يشغّل صوت المقطع الحالي، أو الموسيقى إن وجدت (مثل ملف التصدير)
+## قطع الصوت: كل مقطع فيديو، والموسيقى، وأصوات الفيديوهات المضافة فوق
+func _mix_pieces() -> Array:
+	var out := []
+	var start := 0.0
+	for c in clips:
+		var dur := _length(c)
+		if not _silent(c) and not c.get("image", false):
+			var n := maxi(2, int(ceil(dur / 0.1)) + 1)
+			var map := []
+			for k in n:
+				map.append(snappedf(_source_time(c, dur * k / (n - 1)), 0.001))
+			out.append({"path": c["path"], "at": start, "dur": dur, "vol": c.get("vol", 1.0), "map": map})
+		start += dur
+	var total := start
+	if music != "" and music_vol > 0.0:
+		out.append({"path": music, "at": 0.0, "dur": total, "vol": music_vol, "map": []})
+	for it in stage.items:
+		if it.icon_name.begins_with("vid:") and it.vol > 0.0 and it.start < total:
+			var dur := minf(it.length, total - it.start)
+			if dur > 0.1:
+				out.append({"path": it.icon_name.substr(4), "at": it.start, "dur": dur, "vol": it.vol, "map": [it.vid_in, it.vid_in + dur]})
+	return out
+
+## يمزج الصوت في ملف WAV بالخلفية. يعيد مساره أو فارغاً إن لم يوجد صوت
+func _make_mix(file: String, ld = null) -> String:
+	var json := JSON.stringify(_mix_pieces())
+	if json == "[]":
+		return ""
+	var path := ProjectSettings.globalize_path(file)
+	Media.plugin.mixStart(json, _total(), path)
+	var waited := 0.0
+	while Media.plugin.mixState() == 0:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+		if ld:
+			ld.set_progress(1.0 - 1.0 / (1.0 + waited * 0.35), "نمزج الصوت")
+	return path if Media.plugin.mixState() == 1 else ""
+
+## قبل التشغيل: نعيد المزج فقط إن تغير شيء
+func _prepare_mix() -> void:
+	if not Media.can("mixStart"):
+		return
+	var sig := JSON.stringify(_mix_pieces()) + str(_total())
+	if sig == _mix_sig:
+		return
+	var ld := UI.loading("نجهّز الصوت", false)
+	_mix_file = await _make_mix("user://preview_mix.wav", ld)
+	_mix_sig = sig
+	ld.queue_free()
+
 func _sync_audio() -> void:
-	if not Media.can("audioPlay"):
+	if _mix_file == "" or not Media.can("audioPlay") or _audio_key == _mix_file:
 		return
-	var at := _locate(time)
-	var c: Dictionary = clips[at[0]]
-	var key: String = music if music != "" else "%d|%s|%s" % [at[0], c["path"], _silent(c)]
-	if key == _audio_key:
+	_audio_key = _mix_file
+	Media.plugin.audioPlay(_mix_file, int(time * 1000.0))
+
+## الصوت والصورة بساعتين مختلفتين: نعيد المزامنة إن ابتعدا
+func _drift_fix() -> void:
+	if _mix_file == "" or not Media.can("audioPos"):
 		return
-	_audio_key = key
-	if music != "":
-		Media.plugin.audioPlay(music, int(time * 1000.0))
-	elif c["speed"] == 1.0 and not _silent(c):
-		Media.plugin.audioPlay(c["path"], int(_source_time(c, at[1]) * 1000.0))
-	else:
-		Media.plugin.audioStop()
+	var p: int = Media.plugin.audioPos()
+	if p >= 0 and absf(p / 1000.0 - time) > 0.15:
+		Media.plugin.audioPlay(_mix_file, int(time * 1000.0))
 
 func _stop_audio() -> void:
 	_audio_key = ""
@@ -782,7 +901,7 @@ func _reverse() -> void:
 		return
 	var on: bool = not clips[i].get("reverse", false)
 	_set_clip("reverse", on)
-	UI.toast("المقطع معكوس وبلا صوت" if on else "عاد الاتجاه الطبيعي")
+	UI.toast("المقطع معكوس" if on else "عاد الاتجاه الطبيعي")
 
 func _trans_all() -> void:
 	var i: int = _locate(time)[0]
@@ -828,7 +947,7 @@ func _set_curve(i: int) -> void:
 		return
 	_set_clip("curve", i)
 	if i > 0:
-		UI.toast("منحنى «%s». المقطع بلا صوت" % CURVES[i][0])
+		UI.toast("منحنى «%s»" % CURVES[i][0])
 
 ## لقطة كل ضربتين من إيقاع الأغنية
 func _beat_montage() -> void:
@@ -1316,7 +1435,7 @@ func refresh_caption() -> void:
 func save_project(notify := false) -> void:
 	if clips.is_empty() or busy:
 		return
-	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music,
+	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music, "music_vol": music_vol,
 		"caption_style": stage.captions.style, "stage": Projects.stage_data(stage)}
 	var thumb := Image.load_from_file(clips[0]["frames"][0])
 	var ok := Projects.write(project_id, data, thumb)
@@ -1335,6 +1454,7 @@ func _load_project() -> void:
 			c[k] = int(c[k])
 	captions = data.get("captions", [])
 	music = data.get("music", "")
+	music_vol = float(data.get("music_vol", 1.0))
 	stage.captions.style = int(data.get("caption_style", 0))
 	var st: Dictionary = data.get("stage", {})
 	var size_px: Array = st.get("canvas", [720, 1280])
@@ -1366,6 +1486,8 @@ func _export() -> void:
 	var total := maxi(1, int(_total() * FPS))
 	var src_file := ProjectSettings.globalize_path("user://export_frame.jpg")
 	var ok := true
+	Media.exact = true
+	var live := Media.can("frameRaw")
 	for n in total:
 		var t := float(n) / FPS
 		var at := _locate(t)
@@ -1373,6 +1495,10 @@ func _export() -> void:
 		_apply_clip(at[0], at[1])
 		if c.get("image", false):
 			_show_texture(c["frames"][0])
+		elif live:
+			var raw: PackedByteArray = Media.plugin.frameRaw("export", c["path"], int(_source_time(c, at[1]) * 1000.0), maxi(size_px.x, size_px.y))
+			if raw.size() > 8:
+				_show_raw(raw)
 		elif Media.plugin.frame(c["path"], int(_source_time(c, at[1]) * 1000.0), maxi(size_px.x, size_px.y), src_file):
 			_shown = ""
 			_show_texture(src_file)
@@ -1382,13 +1508,15 @@ func _export() -> void:
 		ld.set_progress(float(n + 1) / total, "إطار %d من %d" % [n + 1, total])
 		if not ok or ld.cancelled or not is_inside_tree():
 			break
-	var segments := []
-	for c in clips:
-		segments.append({"path": c["path"], "in": c["in"], "out": c["out"], "speed": c["speed"], "mute": _silent(c)})
+	Media.exact = false
 	var cancelled := ld.cancelled
-	ld.set_progress(1.0, "دمج الصوت")
-	await get_tree().process_frame
-	var finished: bool = Media.plugin.encodeEnd(JSON.stringify(segments), music)
+	var wav := ""
+	if ok and not cancelled:
+		ld.set_progress(1.0, "نمزج الصوت")
+		wav = await _make_mix("user://export_mix.wav", ld)
+	var finished: bool = Media.plugin.encodeEnd(wav)
+	if wav != "":
+		DirAccess.remove_absolute(wav)
 	if ok and finished and not cancelled:
 		ok = Media.plugin.saveToGallery(out, true)
 		UI.toast("الفيديو في المعرض ✓" if ok else "فشل الحفظ في المعرض")

@@ -19,3 +19,27 @@ func frame(_path: String, ms: int, _max_side: int, out: String) -> bool:
 		img.fill_rect(Rect2i(cx - half, 170 + y, half * 2, 1), Color(1.0, 0.85, 0.35))
 	img.save_jpg(out, 0.85)
 	return true
+
+func previewFrame(_key: String, _path: String, _ms: int, _side: int) -> PackedByteArray:
+	return PackedByteArray()
+
+func frameRaw(_key: String, path: String, ms: int, side: int) -> PackedByteArray:
+	var out := "user://fake_raw.jpg"
+	frame(path, ms, side, ProjectSettings.globalize_path(out))
+	var img := Image.load_from_file(out)
+	img.convert(Image.FORMAT_RGBA8)
+	var raw := PackedByteArray()
+	raw.resize(8)
+	raw.encode_s32(0, img.get_width())
+	raw.encode_s32(4, img.get_height())
+	raw.append_array(img.get_data())
+	return raw
+
+func mixStart(_pieces: String, _total: float, _out: String) -> void:
+	pass
+
+func mixState() -> int:
+	return 2
+
+func audioPos() -> int:
+	return -1

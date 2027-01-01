@@ -1,6 +1,8 @@
 extends Node
 ## المعرض وإضافة أندرويد
 
+## true أثناء التصدير: الإطارات تُقرأ بدقة وبانتظار
+var exact := false
 var plugin: Object = Engine.get_singleton("MiqassMedia") if Engine.has_singleton("MiqassMedia") else null
 
 func pick(kind: String, cb: Callable) -> void:
@@ -8,7 +10,7 @@ func pick(kind: String, cb: Callable) -> void:
 	if kind == "video":
 		filters = PackedStringArray(["video/*"])
 	elif kind == "audio":
-		filters = PackedStringArray(["audio/mp4,audio/aac"])
+		filters = PackedStringArray(["audio/*"])
 	var done := func(ok: bool, paths: PackedStringArray, _filter: int):
 		if ok and not paths.is_empty():
 			cb.call(paths[0])

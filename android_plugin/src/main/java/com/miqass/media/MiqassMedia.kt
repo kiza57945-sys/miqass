@@ -8,7 +8,6 @@ import android.provider.MediaStore
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.UsedByGodot
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
@@ -175,8 +174,10 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         codec = null; muxer = null
     }
 
+    /** audio: ملف WAV للمزيج، أو فارغ لفيديو صامت */
     @UsedByGodot
-    fun encodeEnd(segmentsJson: String, music: String): Boolean {
+    fun encodeEnd(audio: String): Boolean {
+        val aac = "$outFile.audio.m4a"
         try {
             val c = codec ?: return false
             val i = c.dequeueInputBuffer(1_000_000)
@@ -185,11 +186,10 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
             if (written == 0) return false
             muxer!!.stop()
             release()
-            try {
-                mux(JSONArray(segmentsJson), music)
-            } catch (e: Exception) {
-                // صوت غير متوافق: نحتفظ بالفيديو صامتاً
-                File(videoFile).copyTo(File(outFile), overwrite = true)
+            if (audio.isEmpty()) File(videoFile).copyTo(File(outFile), overwrite = true)
+            else {
+                AudioIO.encodeAac(audio, aac)
+                mux(aac)
             }
             return true
         } catch (e: Exception) {
@@ -197,14 +197,13 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         } finally {
             release()
             File(videoFile).delete()
+            File(aac).delete()
         }
     }
 
-    private class Part(val path: String, val from: Long, val to: Long, val at: Long)
-
     private fun extractor(path: String, prefix: String): Pair<MediaExtractor, MediaFormat>? {
         val e = MediaExtractor()
-        if (path.startsWith("content://")) e.setDataSource(ctx, Uri.parse(path), null) else e.setDataSource(path)
+        e.setDataSource(path)
         for (i in 0 until e.trackCount) {
             val f = e.getTrackFormat(i)
             if (f.getString(MediaFormat.KEY_MIME)!!.startsWith(prefix)) {
@@ -216,79 +215,36 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         return null
     }
 
-    /** يدمج الفيديو مع صوت AAC (الموسيقى إن وجدت، وإلا صوت المقاطع) دون إعادة ترميز */
-    private fun mux(segments: JSONArray, music: String) {
-        val total = frameIndex * 1_000_000L / fps
-        val parts = mutableListOf<Part>()
-        if (music.isNotEmpty()) {
-            // نكرر الموسيقى القصيرة حتى نهاية الفيديو
-            val found = extractor(music, "audio/")
-            val length = found?.second?.let { if (it.containsKey(MediaFormat.KEY_DURATION)) it.getLong(MediaFormat.KEY_DURATION) else 0L } ?: 0L
-            found?.first?.release()
-            if (length < 1_000_000L) parts.add(Part(music, 0, total, 0))
-            else for (at in 0 until total step length) parts.add(Part(music, 0, minOf(length, total - at), at))
-        }
-        else {
-            var at = 0L
-            for (i in 0 until segments.length()) {
-                val s = segments.getJSONObject(i)
-                val from = (s.getDouble("in") * 1e6).toLong()
-                val to = (s.getDouble("out") * 1e6).toLong()
-                if (s.getDouble("speed") == 1.0 && !s.optBoolean("mute")) parts.add(Part(s.getString("path"), from, to, at))
-                at += ((to - from) / s.getDouble("speed")).toLong()
-            }
-        }
-        var audio: MediaFormat? = null
-        for (p in parts) {
-            val found = extractor(p.path, "audio/mp4a") ?: continue
-            audio = found.second
-            found.first.release()
-            break
-        }
+    /** يجمع مسار الفيديو ومسار الصوت دون إعادة ترميز */
+    private fun mux(aac: String) {
         val video = extractor(videoFile, "video/")!!
+        val audio = extractor(aac, "audio/")!!
         val m = MediaMuxer(outFile, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
             val vt = m.addTrack(video.second)
-            val at = audio?.let { m.addTrack(it) } ?: -1
+            val at = m.addTrack(audio.second)
             m.start()
             val buf = ByteBuffer.allocate(4 * 1024 * 1024)
-            copy(video.first, m, vt, buf, 0, Long.MAX_VALUE, 0)
-            if (at >= 0) {
-                var last = -1L
-                for (p in parts) {
-                    val (e, f) = extractor(p.path, "audio/mp4a") ?: continue
-                    val same = listOf(MediaFormat.KEY_SAMPLE_RATE, MediaFormat.KEY_CHANNEL_COUNT)
-                        .all { f.getInteger(it) == audio!!.getInteger(it) }
-                    if (same) last = copy(e, m, at, buf, p.from, p.to, p.at, last)
-                    e.release()
-                }
-            }
+            copy(video.first, m, vt, buf)
+            copy(audio.first, m, at, buf)
             m.stop()
         } finally {
             video.first.release()
+            audio.first.release()
             m.release()
         }
     }
 
-    private fun copy(e: MediaExtractor, m: MediaMuxer, track: Int, buf: ByteBuffer,
-                     from: Long, to: Long, offset: Long, previous: Long = -1): Long {
-        var last = previous
+    private fun copy(e: MediaExtractor, m: MediaMuxer, track: Int, buf: ByteBuffer) {
         val info = MediaCodec.BufferInfo()
-        e.seekTo(from, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         while (true) {
             val n = e.readSampleData(buf, 0)
-            val time = e.sampleTime
-            if (n < 0 || time >= to) break
-            val pts = time - from + offset
-            if (time >= from && pts > last) {
-                val key = e.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-                info.set(0, n, pts, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                m.writeSampleData(track, buf, info)
-                last = pts
-            }
+            if (n < 0) break
+            val key = e.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+            info.set(0, n, e.sampleTime, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+            m.writeSampleData(track, buf, info)
             e.advance()
         }
-        return last
     }
 
     @UsedByGodot
@@ -304,6 +260,35 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         ctx.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
         true
     } catch (e: Exception) { false }
+
+    private val preview = Preview { ctx }
+
+    @UsedByGodot
+    fun previewFrame(key: String, path: String, ms: Int, maxSide: Int): ByteArray = preview.poll(key, path, ms, maxSide)
+
+    @UsedByGodot
+    fun frameRaw(key: String, path: String, ms: Int, maxSide: Int): ByteArray = preview.now(key, path, ms, maxSide)
+
+    @UsedByGodot
+    fun previewClose() = preview.close()
+
+    @Volatile private var mixResult = 0
+    private val mixer = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** يمزج الصوت في الخلفية. الحالة من mixState */
+    @UsedByGodot
+    fun mixStart(pieces: String, total: Float, out: String) {
+        mixResult = 0
+        mixer.execute {
+            mixResult = try {
+                if (AudioIO.mix(ctx, pieces, total.toDouble(), out)) 1 else 2
+            } catch (e: Throwable) { -1 }
+        }
+    }
+
+    /** 0 يعمل، 1 جاهز، 2 لا يوجد صوت، -1 فشل */
+    @UsedByGodot
+    fun mixState(): Int = mixResult
 
     private var player: MediaPlayer? = null
     private var playerPath = ""
@@ -326,6 +311,10 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
         player!!.start()
         true
     } catch (e: Exception) { false }
+
+    @UsedByGodot
+    @Synchronized
+    fun audioPos(): Int = try { if (player?.isPlaying == true) player!!.currentPosition else -1 } catch (_: Exception) { -1 }
 
     @UsedByGodot
     @Synchronized

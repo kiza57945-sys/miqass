@@ -3,7 +3,7 @@ extends RefCounted
 
 const DIR := "user://projects"
 const PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette", "blur", "bars", "grain", "fx", "chroma", "chroma_blue"]
-const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length", "opacity", "kf"]
+const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length", "opacity", "kf", "vol", "vid_in"]
 
 static func new_id() -> String:
 	return str(int(Time.get_unix_time_from_system() * 1000.0))
