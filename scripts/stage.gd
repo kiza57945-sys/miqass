@@ -128,6 +128,34 @@ func add_item(text: String) -> Node2D:
 	it.anim = Overlay.DECOS[0]["anim"]
 	return _spawn(it)
 
+## سطر آية: نص ملفوف بخط قرآني يظهر في وقته فقط
+func add_quran_line(text: String, start: float, length: float, opt: Dictionary) -> void:
+	var it: Node2D = Overlay.new()
+	it.text = text
+	for i in Overlay.DECOS.size():
+		if Overlay.DECOS[i]["n"] == "آية":
+			it.style = i
+	it.anim = 5
+	it.quran = true
+	it.qfont = opt["font"]
+	it.custom = true
+	it.color = opt["color"]
+	var k := clampf(1.25 - text.length() / 260.0, 0.5, 1.0) * minf(vp.size.x, vp.size.y * 0.75) / 720.0
+	it.base_scale = k
+	it.wrap = vp.size.x * 0.86 / k # العرض بوحدات العنصر قبل التكبير
+	_spawn(it)
+	it.start = start
+	it.length = length
+	it.base_pos = Vector2(vp.size) / 2.0
+	it.apply_time(time)
+
+func remove_quran() -> void:
+	for it in items.duplicate():
+		if it.quran:
+			items.erase(it)
+			it.queue_free()
+	current = null
+
 func add_template(t: Dictionary) -> Node2D:
 	var it: Node2D = Overlay.new()
 	it.text = t["t"]
@@ -391,7 +419,7 @@ func _clone() -> void:
 		return
 	var src := current
 	var it: Node2D = Overlay.new()
-	for k in ["text", "icon_name", "style", "anim", "custom", "color", "base_scale", "base_rot", "start", "length", "opacity", "vol", "vid_in"]:
+	for k in ["text", "icon_name", "style", "anim", "custom", "color", "base_scale", "base_rot", "start", "length", "opacity", "vol", "vid_in", "quran", "qfont", "wrap"]:
 		it.set(k, src.get(k))
 	it.kf = src.kf.duplicate(true)
 	_spawn(it)

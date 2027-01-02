@@ -13,10 +13,13 @@ object MixCore {
      * map فارغة: تشغيل عادي من البداية مع التكرار (للموسيقى).
      */
     class Piece(val pcm: ShortArray, val pcmStart: Double, val at: Double, val dur: Double,
-                val volume: Float, val map: DoubleArray) {
+                val volume: Float, val map: DoubleArray,
+                val fadeIn: Double = 0.0, val fadeOut: Double = 0.0) {
         internal val frames = pcm.size / 2
         internal val start = Math.round(at * RATE)
         internal val length = Math.round(dur * RATE)
+        private val fi = maxOf(FADE.toLong(), Math.round(fadeIn * RATE)).toFloat()
+        private val fo = maxOf(FADE.toLong(), Math.round(fadeOut * RATE)).toFloat()
         internal val straight = map.size >= 2 && run {
             val step = dur / (map.size - 1)
             (1 until map.size - 1).all { kotlin.math.abs(map[it] - map[it - 1] - step) < 0.002 }
@@ -85,7 +88,7 @@ object MixCore {
             while (n < count) {
                 val local = from + n - start
                 if (local >= length) break
-                val edge = minOf(1f, minOf(local, length - local).toFloat() / FADE)
+                val edge = minOf(1f, minOf(local / fi, (length - local) / fo))
                 val gain = volume * edge
                 if (map.isEmpty()) {
                     if (frames == 0) return
