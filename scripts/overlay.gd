@@ -27,6 +27,7 @@ const DECOS := [
 	{"n": "مجسم", "lang": "ar", "sample": "مجسم", "font": "deco_rakkas", "color": Color("f2b705"), "outline": Color("111111"), "os": 8, "orn": ["", ""], "flourish": false, "anim": 13, "size": 90, "depth": Color("111111")},
 	{"n": "رياضي", "lang": "ar", "sample": "هدف", "font": "deco_marhey", "color": Color("ffffff"), "outline": Color("0a3d91"), "os": 12, "orn": ["", ""], "flourish": false, "anim": 14, "size": 88, "depth": Color("0a3d91")},
 	{"n": "Boom", "lang": "en", "sample": "BOOM", "font": "deco_bebas", "color": Color("f2b705"), "outline": Color("111111"), "os": 12, "orn": ["", ""], "flourish": false, "anim": 14, "size": 120, "depth": Color("b3261e")},
+	{"n": "آية", "lang": "ar", "sample": "آية", "font": "deco_aref", "color": Color("ffffff"), "outline": Color("000000"), "os": 8, "orn": ["", ""], "flourish": true, "anim": 5, "size": 66},
 	{"n": "Pop", "lang": "en", "sample": "POP", "font": "deco_bebas", "color": Color("ffffff"), "outline": Color("111111"), "os": 10, "orn": ["", ""], "flourish": false, "anim": 9, "size": 110, "depth": Color("1f7a5c")},
 ]
 const ANIMS := ["ثابت", "آلة كاتبة", "نبض", "قفزة", "اهتزاز", "ظهور", "دوران", "قوس قزح", "ومضة", "تموج", "تلألؤ", "ظهور بتكبير", "انزلاق", "صعود", "ضربة", "تمايل"]
@@ -41,6 +42,9 @@ const CTA := {
 	"comment": ["علّق برأيك", "بانتظارك", "message-circle", "222222"],
 }
 var opacity := 1.0
+var quran := false
+var qfont := ""
+var wrap := 0.0
 var vol := 1.0
 var vid_in := 0.0
 var vid_tex: ImageTexture
@@ -152,10 +156,21 @@ func refresh() -> void:
 		body.add_child(t)
 	else:
 		label = Label.new()
-		label.label_settings = _settings(d, d["size"], UI.fonts[d["font"]], _tint)
+		var fnt: Font = UI.fonts[d["font"]]
+		if qfont != "" and UI.fonts.has(qfont):
+			fnt = UI.fonts[qfont]
+		label.label_settings = _settings(d, d["size"], fnt, _tint)
 		label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		label.text = text
-		label.reset_size()
+		if wrap > 0.0:
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.custom_minimum_size.x = wrap
+			var block := fnt.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, wrap, d["size"], -1,
+				TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)
+			label.size = Vector2(wrap, maxf(block.y + 12.0, label.get_minimum_size().y))
+		else:
+			label.reset_size()
 		var gap := 20.0
 		var w := label.size.x
 		var h := label.size.y

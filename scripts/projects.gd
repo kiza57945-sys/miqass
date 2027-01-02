@@ -3,7 +3,8 @@ extends RefCounted
 
 const DIR := "user://projects"
 const PARAMS := ["brightness", "contrast", "saturation", "warmth", "vignette", "blur", "bars", "grain", "fx", "chroma", "chroma_blue"]
-const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length", "opacity", "kf", "vol", "vid_in"]
+const ITEM_DEFAULTS := {"kf": [], "quran": false, "qfont": "", "wrap": 0.0, "vid_in": 0.0}
+const ITEM_KEYS := ["text", "icon_name", "style", "anim", "custom", "base_scale", "base_rot", "start", "length", "opacity", "kf", "vol", "vid_in", "quran", "qfont", "wrap"]
 
 static func new_id() -> String:
 	return str(int(Time.get_unix_time_from_system() * 1000.0))
@@ -99,7 +100,7 @@ static func apply_stage(stage: Control, data: Dictionary) -> void:
 	for d in data.get("items", []):
 		var it: Node2D = stage.Overlay.new()
 		for k in ITEM_KEYS:
-			it.set(k, int(d[k]) if k in ["style", "anim"] else d.get(k, [] if k == "kf" else 1.0))
+			it.set(k, int(d[k]) if k in ["style", "anim"] else d.get(k, ITEM_DEFAULTS.get(k, 1.0)))
 		it.color = Color(d.color)
 		it.base_pos = Vector2(d.x, d.y)
 		stage.vp.add_child(it)

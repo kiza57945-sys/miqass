@@ -43,6 +43,8 @@ const THEMES := [
 	["ناري", "ff6a2b", "120906", "1b0f0a", "26160e", "382216", "1c0a02"],
 	["أحمر", "ff3b4d", "110708", "1a0c0e", "261215", "381d21", "200206"],
 ]
+## خطوط تُحمَّل عند الطلب (قسم القرآن): الملف ← المفتاح
+const EXTRA_FONTS := {"AmiriQuran-Regular.ttf": "quran_amiri", "ScheherazadeNew-Regular.ttf": "quran_schz"}
 var theme_index := 0
 var theme: Theme
 var font: FontFile = preload("res://fonts/ui.ttf")
@@ -64,6 +66,20 @@ func _ready() -> void:
 		fonts[n] = f
 	theme = Theme.new()
 	_build_theme()
+	for n in EXTRA_FONTS:
+		if FileAccess.file_exists("user://fonts/" + n):
+			add_font(EXTRA_FONTS[n], "user://fonts/" + n)
+
+## يحمّل خطاً محفوظاً على الجهاز ويضعه في قائمة الخطوط
+func add_font(key: String, file: String) -> bool:
+	var bytes := FileAccess.get_file_as_bytes(file)
+	if bytes.size() < 1000:
+		return false
+	var f := FontFile.new()
+	f.data = bytes
+	f.fallbacks = [font]
+	fonts[key] = f
+	return true
 
 func _colors() -> void:
 	var t: Array = THEMES[theme_index]

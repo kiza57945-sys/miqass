@@ -8,6 +8,7 @@ const Projects := preload("res://scripts/projects.gd")
 const Smart := preload("res://scripts/smart.gd")
 const MusicPanel := preload("res://scripts/music_panel.gd")
 const CaptionsPanel := preload("res://scripts/captions_panel.gd")
+const QuranPanel := preload("res://scripts/quran_panel.gd")
 var project_id := ""
 var captions: Array = [] # {path, start, end, text, starts, tr} بزمن المصدر
 var cap_panel: Control
@@ -33,6 +34,9 @@ var time := 0.0
 var playing := false
 var music := ""
 var music_vol := 1.0
+var music_fade := true
+var quran: Array = [] # {path, at, dur}: تلاوة الآيات
+var quran_vol := 1.0
 var _mix_file := ""
 var _mix_sig := ""
 var _live := {} # الإطار الحي المطلوب: {path, ms}
@@ -49,7 +53,7 @@ var _hist: Array = []
 var _redo: Array = []
 var _thumbs: Array[TextureRect] = []
 const MOTIONS := ["بدون", "تقريب", "ابتعاد", "تحرك يمين", "تحرك يسار", "نبضة", "اهتزاز", "ميلان"]
-var _cat_ids := ["edit", "smart", "audio", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
+var _cat_ids := ["edit", "smart", "audio", "quran", "captions", "text", "sticker", "fx", "filters", "adjust", "ratio"]
 
 func _ready() -> void:
 	stage.add_video_cb = _add_video_layer
@@ -124,6 +128,7 @@ func _ready() -> void:
 		["scissors", "تعديل", _tab.bind("edit")],
 		["wand-sparkles", "ذكي", _tab.bind("smart")],
 		["audio-lines", "الصوت", _tab.bind("audio")],
+		["book-open", "قرآن", _tab.bind("quran")],
 		["captions", "نص آلي", _tab.bind("captions")],
 		["type", "النص", _tab.bind("text")],
 		["sticker", "ملصقات", _tab.bind("sticker")],
@@ -320,9 +325,19 @@ func _make_tab(tab: String) -> Control:
 			box.add_child(UI.label("من جهازك: أي صيغة صوت", 18, UI.MUTED))
 			box.add_child(UI.slider("صوت المقطع", 0.0, 2.0, 1.0, _clip_vol))
 			box.add_child(UI.slider("صوت الموسيقى", 0.0, 2.0, music_vol, func(v): music_vol = v))
+			var fade := CheckButton.new()
+			fade.text = "تلاشي الموسيقى في البداية والنهاية"
+			fade.button_pressed = music_fade
+			fade.toggled.connect(func(on): music_fade = on)
+			box.add_child(fade)
 			var online := MusicPanel.new()
 			online.editor = self
 			box.add_child(online)
+		"quran":
+			var q := QuranPanel.new()
+			q.editor = self
+			q.vol = quran_vol
+			return q
 		"captions":
 			cap_panel = CaptionsPanel.new()
 			cap_panel.editor = self
@@ -405,6 +420,52 @@ func _ratio(s: Vector2i) -> void:
 func _set_music(path: String) -> void:
 	music = path
 	UI.toast("أضيفت الموسيقى، وتُسمع في المعاينة والتصدير")
+
+## يضع آيات وتلاوتها: نص في وقته وصوت متتابع، ويضبط طول الفيديو على التلاوة
+func quran_place(lines: Array, opt: Dictionary) -> void:
+	quran_clear()
+	quran_vol = opt["vol"]
+	var t := 0.5
+	for l in lines:
+		quran.append({"path": l["path"], "at": t, "dur": l["dur"]})
+		stage.add_quran_line(l["text"], t, l["dur"] + 0.25, opt)
+		t += l["dur"] + 0.3
+	t += 0.5
+	if not clips.is_empty():
+		_snap()
+		_fit_length(t)
+		if opt["mute"]:
+			for c in clips:
+				c["mute"] = true
+		stage.set_param("brightness", -opt["dim"])
+		_rebuild()
+		_mix_sig = ""
+	UI.toast("أُضيفت %d آية. المدة %.0f ثانية" % [lines.size(), t] if not clips.is_empty() else "أضف خلفية ثم أعد الضغط ليضبط طول الفيديو")
+
+func quran_clear() -> void:
+	quran = []
+	stage.remove_quran()
+	_mix_sig = ""
+
+## يطيل الخلفية بالتكرار أو يقصّها حتى تساوي مدة التلاوة
+func _fit_length(total: float) -> void:
+	if clips.size() == 1 and clips[0].get("image", false) and _length(clips[0]) < total:
+		clips[0]["out"] = clips[0]["in"] + total * clips[0]["speed"]
+	else:
+		var base := _copy_clips(clips)
+		var guard := 0
+		while _total() < total - 0.01 and guard < 300:
+			for c in base:
+				var d: Dictionary = c.duplicate()
+				d["trans"] = 0
+				clips.append(d)
+			guard += 1
+	var at := _locate(total - 0.001)
+	if at[0] >= 0 and _total() > total + 0.01:
+		var parts := _cut(clips[at[0]], at[1] + 0.001)
+		if _length(parts[0]) >= 0.05:
+			clips[at[0]] = parts[0]
+			clips.resize(at[0] + 1)
 
 func _clip_vol(v: float) -> void:
 	var i: int = _locate(time)[0]
@@ -803,7 +864,12 @@ func _mix_pieces() -> Array:
 		start += dur
 	var total := start
 	if music != "" and music_vol > 0.0:
-		out.append({"path": music, "at": 0.0, "dur": total, "vol": music_vol, "map": []})
+		out.append({"path": music, "at": 0.0, "dur": total, "vol": music_vol, "map": [],
+			"fi": 1.5 if music_fade else 0.0, "fo": 2.5 if music_fade else 0.0})
+	for q in quran:
+		if q["at"] < total:
+			out.append({"path": q["path"], "at": q["at"], "dur": minf(q["dur"], total - q["at"]), "vol": quran_vol,
+				"map": [0.0, q["dur"]]})
 	for it in stage.items:
 		if it.icon_name.begins_with("vid:") and it.vol > 0.0 and it.start < total:
 			var dur := minf(it.length, total - it.start)
@@ -1435,7 +1501,7 @@ func refresh_caption() -> void:
 func save_project(notify := false) -> void:
 	if clips.is_empty() or busy:
 		return
-	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music, "music_vol": music_vol,
+	var data := {"kind": "video", "clips": clips, "captions": captions, "music": music, "music_vol": music_vol, "music_fade": music_fade, "quran": quran, "quran_vol": quran_vol,
 		"caption_style": stage.captions.style, "stage": Projects.stage_data(stage)}
 	var thumb := Image.load_from_file(clips[0]["frames"][0])
 	var ok := Projects.write(project_id, data, thumb)
@@ -1455,6 +1521,9 @@ func _load_project() -> void:
 	captions = data.get("captions", [])
 	music = data.get("music", "")
 	music_vol = float(data.get("music_vol", 1.0))
+	music_fade = data.get("music_fade", true)
+	quran = data.get("quran", [])
+	quran_vol = float(data.get("quran_vol", 1.0))
 	stage.captions.style = int(data.get("caption_style", 0))
 	var st: Dictionary = data.get("stage", {})
 	var size_px: Array = st.get("canvas", [720, 1280])

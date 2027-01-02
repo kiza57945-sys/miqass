@@ -130,7 +130,7 @@ object AudioIO {
             val path = s.getString("path")
             val data = pcm[path] ?: return@mapIndexedNotNull null
             MixCore.Piece(data, ranges[path]!!.first, s.getDouble("at"), s.getDouble("dur"),
-                s.optDouble("vol", 1.0).toFloat(), maps[i])
+                s.optDouble("vol", 1.0).toFloat(), maps[i], s.optDouble("fi", 0.0), s.optDouble("fo", 0.0))
         }
         if (pieces.isEmpty()) return false
         RandomAccessFile(out, "rw").use { file ->
