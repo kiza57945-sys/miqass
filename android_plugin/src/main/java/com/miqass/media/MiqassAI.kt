@@ -149,4 +149,66 @@ object MiqassAI {
         File(outPath).outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return true
     }
+
+    @Volatile var progress = 0f
+
+    /** تكبير ×4 بنموذج Real-ESRGAN على مربعات صغيرة حتى لا تمتلئ الذاكرة. المدخل RGB بين 0 و1 */
+    fun upscale(model: String, imgPath: String, outPath: String): Boolean {
+        progress = 0f
+        val src = BitmapFactory.decodeFile(imgPath) ?: return false
+        val w = src.width
+        val h = src.height
+        val sp = IntArray(w * h)
+        src.getPixels(sp, 0, w, 0, 0, w, h)
+        val scale = 4
+        val out = IntArray(w * scale * h * scale)
+        val ow = w * scale
+        val tile = 160
+        val pad = 14
+        val sess = session(model)
+        val cols = (w + tile - 1) / tile
+        val rows = (h + tile - 1) / tile
+        var done = 0
+        for (ty in 0 until rows) for (tx in 0 until cols) {
+            val x0 = tx * tile
+            val y0 = ty * tile
+            val x1 = minOf(w, x0 + tile)
+            val y1 = minOf(h, y0 + tile)
+            val cx0 = maxOf(0, x0 - pad)
+            val cy0 = maxOf(0, y0 - pad)
+            val cx1 = minOf(w, x1 + pad)
+            val cy1 = minOf(h, y1 + pad)
+            val cw = cx1 - cx0
+            val ch = cy1 - cy0
+            val buf = floatBuf(3 * cw * ch)
+            for (c in 0..2) {
+                val shift = 16 - 8 * c
+                for (y in cy0 until cy1) for (x in cx0 until cx1)
+                    buf.put(((sp[y * w + x] shr shift) and 255) / 255f)
+            }
+            buf.rewind()
+            OnnxTensor.createTensor(env, buf, longArrayOf(1, 3, ch.toLong(), cw.toLong())).use { t ->
+                sess.run(mapOf(sess.inputNames.first() to t)).use { r ->
+                    @Suppress("UNCHECKED_CAST")
+                    val o = (r[0].value as Array<Array<Array<FloatArray>>>)[0]
+                    for (y in y0 until y1) for (x in x0 until x1) {
+                        for (dy in 0 until scale) for (dx in 0 until scale) {
+                            val py = (y - cy0) * scale + dy
+                            val px = (x - cx0) * scale + dx
+                            val rr = (o[0][py][px] * 255f + 0.5f).toInt().coerceIn(0, 255)
+                            val gg = (o[1][py][px] * 255f + 0.5f).toInt().coerceIn(0, 255)
+                            val bb = (o[2][py][px] * 255f + 0.5f).toInt().coerceIn(0, 255)
+                            out[(y * scale + dy) * ow + x * scale + dx] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+                        }
+                    }
+                }
+            }
+            done++
+            progress = done.toFloat() / (cols * rows)
+        }
+        val bm = Bitmap.createBitmap(out, ow, h * scale, Bitmap.Config.ARGB_8888)
+        File(outPath).outputStream().use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        progress = 1f
+        return true
+    }
 }

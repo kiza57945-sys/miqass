@@ -43,3 +43,11 @@ func mixState() -> int:
 
 func audioPos() -> int:
 	return -1
+
+func aiUpscale(_m: String, input: String, out: String) -> bool:
+	var img := Image.load_from_file(input)
+	img.resize(img.get_width() * 4, img.get_height() * 4, Image.INTERPOLATE_LANCZOS)
+	return img.save_png(out) == OK
+
+func aiProgress() -> float:
+	return 0.5

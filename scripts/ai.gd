@@ -5,6 +5,9 @@ extends Node
 const MODELS := {
 	"bg": {"name": "حذف الخلفية", "file": "u2netp.onnx", "mb": 5,
 		"url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"},
+	"sr": {"name": "تحسين الجودة ×4", "file": "realesr_x4v3.onnx", "mb": 5,
+		"url": "https://huggingface.co/EasyImageSharp/EasyImageSharp-models/resolve/main/realesrgan_general_x4v3.onnx",
+		"alt": "https://huggingface.co/OwlMaster/AllFilesRope/resolve/main/realesr-general-x4v3.onnx"},
 	"erase": {"name": "الممحاة الدقيقة", "file": "lama_fp32.onnx", "mb": 208,
 		"url": "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"},
 }
@@ -14,6 +17,7 @@ signal finished(id: String, ok: bool)
 
 var _http: HTTPRequest
 var _busy := ""
+var _tried := {}
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute("user://models")
@@ -49,6 +53,7 @@ func download(id: String) -> void:
 	_http.download_file = "user://models/" + MODELS[id]["file"] + ".part"
 	add_child(_http)
 	_http.request_completed.connect(_on_done.bind(id))
+	_tried.erase(id)
 	var err := _http.request(MODELS[id]["url"])
 	if err != OK:
 		_fail(id)
@@ -78,6 +83,12 @@ func _fail(id: String, reason := "") -> void:
 func _on_done(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray, id: String) -> void:
 	var part: String = "user://models/" + MODELS[id]["file"] + ".part"
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or _size(part) < 1000000:
+		# رابط بديل إن وُجد
+		if MODELS[id].has("alt") and not _tried.has(id):
+			_tried[id] = true
+			DirAccess.remove_absolute(part)
+			if _http.request(MODELS[id]["alt"]) == OK:
+				return
 		_fail(id, "(%d / %d)" % [result, code])
 		return
 	DirAccess.rename_absolute(part, "user://models/" + MODELS[id]["file"])
@@ -88,13 +99,15 @@ func _on_done(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray
 	finished.emit(id, true)
 
 ## تشغيل دالة ثقيلة في خيط منفصل دون تجميد الواجهة
-func run(fn: Callable) -> Variant:
+func run(fn: Callable, tick := Callable()) -> Variant:
 	var box := {"done": false, "res": null}
 	var t := Thread.new()
 	t.start(func():
 		box["res"] = fn.call()
 		box["done"] = true)
 	while not box["done"]:
+		if tick.is_valid():
+			tick.call()
 		await get_tree().process_frame
 	t.wait_to_finish()
 	return box["res"]
@@ -295,3 +308,32 @@ func _diffuse(img: Image, mask: Image) -> Image:
 			cd[i * 4 + 2] = fdata[i * 4 + 2]
 	img.blit_rect(Image.create_from_data(r.size.x, r.size.y, false, Image.FORMAT_RGBA8, cd), Rect2i(Vector2i.ZERO, r.size), r.position)
 	return img
+
+# ───────────── تحسين الجودة ─────────────
+
+## يكبّر الصورة ×4 بنموذج Real-ESRGAN. المدخل يُصغَّر إلى 1024 كحد أقصى حفاظاً على الذاكرة.
+## يعيد [الصورة أو null، هل استُخدم النموذج]
+func upscale(img: Image, on_progress: Callable) -> Array:
+	if not (engine() and has("sr") and Media.can("aiUpscale")):
+		return [null, false]
+	var tick := func(): on_progress.call(Media.plugin.aiProgress())
+	var res = await run(func(): return _upscale_job(img.duplicate()), tick)
+	return [res, res != null]
+
+func _upscale_job(img: Image) -> Image:
+	var k := minf(1.0, 1024.0 / maxi(img.get_width(), img.get_height()))
+	if k < 1.0:
+		img.resize(maxi(8, int(img.get_width() * k)), maxi(8, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	img.convert(Image.FORMAT_RGB8)
+	var a := ProjectSettings.globalize_path("user://ai_sr_in.png")
+	var b := ProjectSettings.globalize_path("user://ai_sr_out.png")
+	img.save_png(a)
+	if not Media.plugin.aiUpscale(path("sr"), a, b):
+		return null
+	var out := Image.load_from_file(b)
+	if out == null:
+		return null
+	out.convert(Image.FORMAT_RGBA8)
+	DirAccess.remove_absolute(a)
+	DirAccess.remove_absolute(b)
+	return out
