@@ -1,7 +1,7 @@
 extends Control
 ## فوق الفيديو: إطار، شريط تقدم، تلاشي، عد تنازلي
 
-const FRAMES := ["بدون", "أبيض", "أسود", "بولارويد", "زوايا", "مزدوج", "نيون", "سينما", "شريط فيلم", "كاميرا REC", "ملون", "زوايا مدورة", "ظل ناعم", "ذهبي فاخر"]
+const FRAMES := ["بدون", "أبيض", "أسود", "بولارويد", "زوايا", "مزدوج", "نيون", "سينما", "شريط فيلم", "كاميرا REC", "ملون", "زوايا مدورة", "ظل ناعم", "ذهبي فاخر", "زخرفة", "طابع بريد", "تلفاز قديم", "ألماس"]
 var frame := 0
 var progress := false
 var fade := false
@@ -29,6 +29,7 @@ func _draw() -> void:
 				draw_line(c[0], c[0] + Vector2(l * c[1], 0), Color.WHITE, t / 3)
 				draw_line(c[0], c[0] + Vector2(0, l * c[2]), Color.WHITE, t / 3)
 	_frame_extra(w, h, t)
+	_frame_more(w, h, t)
 	if progress and total > 0.0:
 		draw_rect(Rect2(0, h - 10, w, 10), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(0, h - 10, w * clampf(time / total, 0.0, 1.0), 10), UI.GOLD)
@@ -106,6 +107,61 @@ func _frame_extra(w: float, h: float, t: float) -> void:
 			draw_rect(Rect2(t * 1.6, t * 1.6, w - t * 3.2, h - t * 3.2), Color(a, 0.6), false, t * 0.2)
 			for c in [Vector2(t * 0.6, t * 0.6), Vector2(w - t * 0.6, t * 0.6), Vector2(t * 0.6, h - t * 0.6), Vector2(w - t * 0.6, h - t * 0.6)]:
 				draw_circle(c, t * 1.1, a)
+
+## إطارات الزخرفة: تُستدعى من _frame_extra
+func _frame_more(w: float, h: float, t: float) -> void:
+	var a: Color = UI.GOLD
+	match frame:
+		14:
+			draw_rect(Rect2(t, t, w - t * 2.0, h - t * 2.0), a, false, t * 0.3)
+			draw_rect(Rect2(t * 1.7, t * 1.7, w - t * 3.4, h - t * 3.4), Color(a, 0.6), false, t * 0.15)
+			for c in [Vector2(t, t), Vector2(w - t, t), Vector2(t, h - t), Vector2(w - t, h - t)]:
+				var r := t * 1.5
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), a)
+				draw_circle(c, t * 0.45, Color.BLACK)
+			for p in [Vector2(w / 2, t), Vector2(w / 2, h - t), Vector2(t, h / 2), Vector2(w - t, h / 2)]:
+				draw_circle(p, t * 0.6, a)
+		15:
+			var b := t * 2.2
+			draw_rect(Rect2(0, 0, w, b), Color("f4f1ea"))
+			draw_rect(Rect2(0, h - b, w, b), Color("f4f1ea"))
+			draw_rect(Rect2(0, 0, b, h), Color("f4f1ea"))
+			draw_rect(Rect2(w - b, 0, b, h), Color("f4f1ea"))
+			var step := t * 2.0
+			var x := 0.0
+			while x < w:
+				draw_circle(Vector2(x, 0), t * 0.55, Color.BLACK)
+				draw_circle(Vector2(x, h), t * 0.55, Color.BLACK)
+				x += step
+			var y := 0.0
+			while y < h:
+				draw_circle(Vector2(0, y), t * 0.55, Color.BLACK)
+				draw_circle(Vector2(w, y), t * 0.55, Color.BLACK)
+				y += step
+		16:
+			var st := StyleBoxFlat.new()
+			st.draw_center = false
+			st.border_color = Color("1a1a1a")
+			st.set_border_width_all(int(t * 1.8))
+			st.set_corner_radius_all(int(t * 8.0))
+			draw_style_box(st, Rect2(Vector2.ZERO, Vector2(w, h)))
+			var y2 := fmod(time * 40.0, 8.0)
+			while y2 < h:
+				draw_line(Vector2(0, y2), Vector2(w, y2), Color(0, 0, 0, 0.14), 2.0)
+				y2 += 8.0
+		17:
+			var step2 := t * 3.0
+			var d := step2 * 0.5
+			var x2 := step2 / 2.0
+			while x2 < w:
+				for yy in [t, h - t]:
+					draw_colored_polygon(PackedVector2Array([Vector2(x2, yy - d * 0.6), Vector2(x2 + d * 0.6, yy), Vector2(x2, yy + d * 0.6), Vector2(x2 - d * 0.6, yy)]), a)
+				x2 += step2
+			var y3 := step2 / 2.0
+			while y3 < h:
+				for xx in [t, w - t]:
+					draw_colored_polygon(PackedVector2Array([Vector2(xx, y3 - d * 0.6), Vector2(xx + d * 0.6, y3), Vector2(xx, y3 + d * 0.6), Vector2(xx - d * 0.6, y3)]), a)
+				y3 += step2
 
 ## مقطع من إطار متحرك يدور حول الحواف
 func _edge_dash(p: float, length: float, w: float, h: float, t: float, col: Color) -> void:

@@ -73,7 +73,7 @@ func _ready() -> void:
 	tabs = UI.tabbar([
 		["sliders-horizontal", "ضبط", _tab.bind("adjust")],
 		["eraser", "مسح", _tab.bind("erase")],
-		["scan-line", "الخلفية", _tab.bind("ai")],
+		["sparkles", "ذكاء", _tab.bind("ai")],
 		["image", "صور", _tab.bind("layers")],
 		["type", "نص", _tab.bind("text")],
 		["sticker", "ملصقات", _tab.bind("sticker")],
@@ -167,8 +167,17 @@ func _make_tab(tab: String) -> Control:
 		for i in Stage.FX_NAMES.size():
 			list.append([Stage.FX_NAMES[i], stage.set_param.bind("fx", i), "aperture"])
 		box.add_child(UI.strip(list))
+		box.add_child(UI.label("الإطارات", 20, UI.MUTED))
+		var frames := []
+		for i in stage.decor.FRAMES.size():
+			frames.append([stage.decor.FRAMES[i], _frame.bind(i), "square"])
+		box.add_child(UI.strip(frames))
 		box.add_child(stage.look_tools())
 	return box
+
+func _frame(i: int) -> void:
+	stage.decor.frame = i
+	stage.decor.queue_redraw()
 
 func _set_mode(m: int) -> void:
 	mode = m
@@ -283,6 +292,60 @@ func _ai_bg() -> void:
 	_show_image()
 	UI.toast("تم حذف الخلفية ✓" if res[1] else "حذف تقريبي، حمّل حزمة الخلفية لنتيجة أدق")
 
+## Real-ESRGAN: يوضّح الصور الصغيرة أو الضعيفة ويكبّرها
+func _ai_enhance() -> void:
+	if _busy:
+		return
+	if not AI.has("sr"):
+		UI.toast("حمّل حزمة «تحسين الجودة» من الأسفل أولاً (5 MB)")
+		return
+	_clear_mask()
+	var before := img.duplicate()
+	_busy = true
+	var l := UI.loading("تحسين الجودة", false)
+	var res: Array = await AI.upscale(img, func(p): l.set_progress(p, "يعمل على جهازك"))
+	l.queue_free()
+	_busy = false
+	if res[0] == null:
+		UI.toast("تعذّر التحسين، جرّب صورة أصغر")
+		return
+	undo.append(before)
+	img = res[0]
+	var big := maxi(img.get_width(), img.get_height())
+	if big > 3072:
+		var k := 3072.0 / big
+		img.resize(int(img.get_width() * k), int(img.get_height() * k), Image.INTERPOLATE_LANCZOS)
+	_show_image()
+	UI.toast("صارت الصورة %d×%d ✓" % [img.get_width(), img.get_height()])
+
+## يقيس السطوع والتباين ويضبط الفلاتر تلقائياً
+func _auto_fix() -> void:
+	var small: Image = img.duplicate()
+	small.resize(64, maxi(1, 64 * img.get_height() / img.get_width()), Image.INTERPOLATE_BILINEAR)
+	var d := small.get_data()
+	var n := d.size() / 4
+	var sum := 0.0
+	var sq := 0.0
+	var sat := 0.0
+	for i in n:
+		var r := d[i * 4] / 255.0
+		var g := d[i * 4 + 1] / 255.0
+		var b := d[i * 4 + 2] / 255.0
+		var y := 0.299 * r + 0.587 * g + 0.114 * b
+		sum += y
+		sq += y * y
+		sat += maxf(r, maxf(g, b)) - minf(r, minf(g, b))
+	var mean := sum / n
+	var sd := sqrt(maxf(sq / n - mean * mean, 0.0))
+	stage.set_param("brightness", clampf((0.48 - mean) * 0.6, -0.2, 0.25))
+	stage.set_param("contrast", clampf(1.0 + (0.24 - sd) * 1.6, 0.9, 1.4))
+	stage.set_param("saturation", clampf(1.15 - (sat / n - 0.25) * 0.8, 0.95, 1.4))
+	var old: Node = panel.get_node_or_null("adjust")
+	if old:
+		old.queue_free()
+		old.name = "adjust_old"
+	UI.toast("طُبّق التحسين التلقائي. عدّله من «ضبط»")
+
 func _ai_tab() -> Control:
 	ai_box = VBoxContainer.new()
 	ai_box.add_theme_constant_override("separation", 10)
@@ -295,6 +358,7 @@ func _fill_ai() -> void:
 	for c in ai_box.get_children():
 		c.queue_free()
 	_bars.clear()
+	ai_box.add_child(UI.strip([["تحسين الجودة ×4", _ai_enhance, "sparkles"], ["تحسين تلقائي", _auto_fix, "wand-sparkles"]]))
 	ai_box.add_child(UI.strip([["حذف الخلفية", _ai_bg, "scan-line"], ["إزالة عنصر", func(): UI.select_tab(tabs, 1); _tab("erase"); _set_mode(3), "lasso-select"]]))
 	for id in AI.MODELS:
 		var m: Dictionary = AI.MODELS[id]

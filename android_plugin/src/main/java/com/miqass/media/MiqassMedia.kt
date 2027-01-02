@@ -356,6 +356,14 @@ class MiqassMedia(godot: Godot) : GodotPlugin(godot) {
     } catch (e: Throwable) { false }
 
     @UsedByGodot
+    fun aiUpscale(model: String, img: String, out: String): Boolean = try {
+        MiqassAI.upscale(model, img, out)
+    } catch (e: Throwable) { false }
+
+    @UsedByGodot
+    fun aiProgress(): Float = MiqassAI.progress
+
+    @UsedByGodot
     fun aiInpaint(model: String, img: String, mask: String, out: String): Boolean = try {
         MiqassAI.inpaint(model, img, mask, out)
     } catch (e: Throwable) { false }
